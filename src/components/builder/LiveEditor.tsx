@@ -174,6 +174,8 @@ export default function LiveEditor({ targetUrl, device, changes, onAddChange }: 
   const [showComponents, setShowComponents] = useState(false);
   const [iframeLoaded, setIframeLoaded] = useState(false);
 
+  const prevChangesRef = useRef<DOMChange[]>(changes);
+
   const proxyUrl = `/api/proxy?url=${encodeURIComponent(targetUrl)}`;
   const containerWidth = DEVICE_WIDTHS[device];
 
@@ -211,7 +213,16 @@ export default function LiveEditor({ targetUrl, device, changes, onAddChange }: 
     if (iframeLoaded && changes.length > 0) {
       changes.forEach((c) => pushChange(c));
     }
-  }, [iframeLoaded, changes, pushChange]);
+  }, [iframeLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const prev = prevChangesRef.current;
+    prevChangesRef.current = changes;
+    if (changes.length < prev.length || (changes.length > 0 && prev.length > 0 && changes[changes.length - 1]?.id !== prev[prev.length - 1]?.id)) {
+      setIframeLoaded(false);
+      if (iframeRef.current) iframeRef.current.src = iframeRef.current.src;
+    }
+  }, [changes]);
 
   function handleApplyChange(change: DOMChange) {
     pushChange(change);

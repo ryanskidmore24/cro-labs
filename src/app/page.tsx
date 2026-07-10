@@ -1,36 +1,12 @@
 import Link from "next/link";
+import NavBar from "@/components/shared/NavBar";
 import { FlaskConical, Zap, BarChart3, Users, Code2, ArrowRight, Star } from "lucide-react";
 
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-white">
       {/* Nav */}
-      <nav className="border-b border-gray-100 sticky top-0 bg-white/90 backdrop-blur-sm z-50">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-              <FlaskConical size={18} className="text-white" />
-            </div>
-            <span className="font-bold text-gray-900 text-lg">Conversion Path</span>
-          </div>
-          <div className="hidden md:flex items-center gap-8 text-sm text-gray-600">
-            <Link href="/pricing" className="hover:text-gray-900 transition-colors">Pricing</Link>
-            <a href="#features" className="hover:text-gray-900 transition-colors">Features</a>
-            <a href="#how-it-works" className="hover:text-gray-900 transition-colors">How it works</a>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link href="/login" className="text-sm text-gray-600 hover:text-gray-900 transition-colors">
-              Sign in
-            </Link>
-            <Link
-              href="/signup"
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
-            >
-              Get started free
-            </Link>
-          </div>
-        </div>
-      </nav>
+      <NavBar />
 
       {/* Hero */}
       <section className="max-w-6xl mx-auto px-6 pt-24 pb-20 text-center">
