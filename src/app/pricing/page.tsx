@@ -13,7 +13,7 @@ const PLANS = [
 export default function PricingPage() {
   return (
     <div className="min-h-screen bg-white">
-      <NavBar links={[{ label: "Pricing", href: "/pricing" }]} />
+      <NavBar />
       <section className="max-w-4xl mx-auto px-6 pt-20 pb-16 text-center">
         <h1 className="text-4xl font-bold text-gray-900 mb-4">Simple, transparent pricing</h1>
         <p className="text-lg text-gray-500">Start free. Upgrade when you need more power.</p>
