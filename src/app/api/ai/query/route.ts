@@ -18,8 +18,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ answer: result.answer, suggestedFollowUps: result.suggestedFollowUps });
-  } catch (e: any) {
+  } catch (e) {
     console.error("Query failed:", e);
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return NextResponse.json({ error: "That question could not be answered. Please try again." }, { status: 500 });
   }
 }

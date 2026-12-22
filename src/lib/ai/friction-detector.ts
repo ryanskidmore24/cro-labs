@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { IntegrationType, Severity, SignalType } from "@prisma/client";
+import { IntegrationType, Severity, SignalType, type Prisma } from "@prisma/client";
+import { v5 as uuidv5 } from "uuid";
 import {
   getIntegrationClient,
   type GA4Client,
@@ -14,7 +15,6 @@ import type {
   StoreMetrics,
   TestSuggestion,
   FrictionContext,
-  Hypothesis,
 } from "./types";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -439,7 +439,7 @@ export async function detectFrictionSignals(
   }
 
   // Persist signals to database
-  await persistSignals(signals);
+  await persistSignals(storeId, signals);
 
   return signals;
 }
@@ -659,41 +659,31 @@ function estimatePageSessions(
   }
 }
 
-async function persistSignals(
-  signals: FrictionSignalDetected[]
-): Promise<void> {
-  try {
-    await prisma.$transaction(
-      signals.map((signal) =>
-        prisma.frictionSignal.upsert({
-          where: { id: signal.id },
-          create: {
-            id: signal.id,
-            pageUrl: signal.pageUrl,
-            signalType: signal.signalType,
-            severity: signal.severity,
-            metric: signal.metric,
-            baseline: signal.baseline,
-            metadata: {
-              description: signal.description,
-              evidencePoints: signal.evidencePoints,
-              ...(signal.metadata ?? {}),
-            },
-          },
-          update: {
-            severity: signal.severity,
-            metric: signal.metric,
-            metadata: {
-              description: signal.description,
-              evidencePoints: signal.evidencePoints,
-              ...(signal.metadata ?? {}),
-            },
-          },
-        })
-      )
-    );
-  } catch (error) {
-    // Don't fail detection if persistence fails — signals are still returned
-    console.error("Failed to persist friction signals:", error);
-  }
+/**
+ * Save signals to the account they were found in. Finding the same problem again
+ * updates the saved one, so its id is derived from the account and the signal.
+ */
+export async function persistSignals(organizationId: string, signals: FrictionSignalDetected[]): Promise<void> {
+  await prisma.$transaction(
+    signals.map((signal) => {
+      const id = uuidv5(`${organizationId}:${signal.id}`, uuidv5.URL);
+      const data = {
+        severity: signal.severity,
+        metric: signal.metric,
+        baseline: signal.baseline,
+        detectedAt: new Date(),
+        resolvedAt: null,
+        metadata: {
+          ...signal.metadata,
+          description: signal.description,
+          evidencePoints: signal.evidencePoints,
+        } as Prisma.InputJsonObject,
+      };
+      return prisma.frictionSignal.upsert({
+        where: { id, organizationId },
+        update: data,
+        create: { id, organizationId, pageUrl: signal.pageUrl, signalType: signal.signalType, ...data },
+      });
+    }),
+  );
 }

@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getMemberFromRequest } from "@/lib/auth/member";
+import { canEdit, getMemberFromRequest, viewOnly } from "@/lib/auth/member";
 import { generateHypotheses } from "@/lib/ai/claude-client";
 
 export async function POST(req: NextRequest) {
   const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canEdit(session)) return viewOnly();
 
   try {
     const { signalId } = await req.json();
 
-    const signal = await prisma.frictionSignal.findUnique({
+    const signal = await prisma.frictionSignal.findFirst({
       where: { id: signalId, organizationId: session.orgId },
     });
 
@@ -22,10 +23,11 @@ export async function POST(req: NextRequest) {
       storeId: session.orgId,
       pageUrl: signal.pageUrl,
       pageType: "other",
+      notes: `${signal.severity} ${signal.signalType}: measured ${signal.metric}, baseline ${signal.baseline}. ${JSON.stringify(signal.metadata ?? {})}`,
     });
 
     const created = await Promise.all(
-      hypotheses.map((h: any) =>
+      hypotheses.map((h) =>
         prisma.hypothesis.create({
           data: {
             organizationId: session.orgId,
@@ -51,8 +53,8 @@ export async function POST(req: NextRequest) {
         effort: h.effort,
       })),
     });
-  } catch (e: any) {
+  } catch (e) {
     console.error("Hypothesis generation failed:", e);
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return NextResponse.json({ error: "Test ideas could not be generated. Please try again." }, { status: 500 });
   }
 }

@@ -92,6 +92,7 @@ export type {
 
 import { IntegrationType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { fetchPublicPage } from "@/lib/net/safe-fetch";
 import {
   getIntegrationClient,
   type GA4Client,
@@ -100,7 +101,7 @@ import {
   type ShopifyClient,
 } from "@/lib/integrations";
 
-import { generateHypotheses, generateTestVariant } from "./claude-client";
+import { generateTestVariant } from "./claude-client";
 import {
   analyzeGA4Data,
   analyzeSearchConsoleData,
@@ -126,9 +127,7 @@ import type {
   DataInsights,
   SearchInsights,
   BehaviorInsights,
-  UnifiedInsights,
   DateRange,
-  FrictionSignalDetected,
 } from "./types";
 
 /**
@@ -167,19 +166,24 @@ export class CROEngine {
 
     const storeMetrics = await this.buildStoreMetrics(storeId, dateRange);
 
-    // Step 2: Fetch and analyze each data source in parallel
+    const warnings: string[] = [];
+    const connected = new Set<IntegrationType>(store.integrations.map((i) => i.type));
+    const skip = (name: string, error: unknown): null => {
+      console.error(`${name} analysis failed:`, error);
+      warnings.push(`${name} could not be analyzed.`);
+      return null;
+    };
+
+    // Step 2: Fetch and analyze each connected data source in parallel
     const [ga4Analysis, searchAnalysis, clarityAnalysis] = await Promise.all([
-      this.analyzeGA4(storeId, dateRange).catch((e) => {
-        console.warn("GA4 analysis skipped:", e);
-        return null;
+      !connected.has(IntegrationType.GA4) ? null : this.analyzeGA4(storeId, dateRange).catch((e) => {
+        return skip("Google Analytics", e);
       }),
-      this.analyzeSearchConsole(storeId, dateRange).catch((e) => {
-        console.warn("Search Console analysis skipped:", e);
-        return null;
+      !connected.has(IntegrationType.SEARCH_CONSOLE) ? null : this.analyzeSearchConsole(storeId, dateRange).catch((e) => {
+        return skip("Search Console", e);
       }),
-      this.analyzeClarity(storeId, dateRange).catch((e) => {
-        console.warn("Clarity analysis skipped:", e);
-        return null;
+      !connected.has(IntegrationType.CLARITY) ? null : this.analyzeClarity(storeId, dateRange).catch((e) => {
+        return skip("Clarity", e);
       }),
     ]);
 
@@ -190,7 +194,7 @@ export class CROEngine {
       clarityData: clarityAnalysis?.input,
       storeMetrics,
       dateRange,
-    });
+    }).catch((e) => skip("The cross-platform summary", e));
 
     // Step 4: Detect friction signals
     const frictionSignals = await detectFrictionSignals(storeId);
@@ -217,6 +221,7 @@ export class CROEngine {
       searchInsights: searchAnalysis?.insights,
       behaviorInsights: clarityAnalysis?.insights,
       unifiedInsights,
+      warnings,
       frictionSignals: rankedSignals,
       hypotheses,
       testSuggestions,
@@ -314,23 +319,8 @@ export class CROEngine {
       }
     }
 
-    // Fetch page HTML
-    const targetUrl = hypothesis.targetSelector
-      ? brandContext.storeUrl
-      : brandContext.storeUrl;
-
-    let pageHtml = "";
-    try {
-      const response = await fetch(targetUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (compatible; CROPlatformBot/1.0; +https://croplatform.com/bot)",
-        },
-      });
-      pageHtml = await response.text();
-    } catch {
-      pageHtml = "<html><body><!-- Page HTML could not be fetched --></body></html>";
-    }
+    // The store address is customer data, so fetch it with the same checks as the page proxy
+    const { html: pageHtml } = await fetchPublicPage(brandContext.storeUrl);
 
     return generateTestVariant(hypothesis, pageHtml, brandContext);
   }
