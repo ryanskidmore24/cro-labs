@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Copy, Check, Code2, ShoppingBag, Globe } from "lucide-react";
 
 interface Props {
-  orgName: string;
   publicKey: string;
   appUrl: string;
 }

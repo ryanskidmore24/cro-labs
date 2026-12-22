@@ -9,8 +9,8 @@ interface NavBarProps { links?: NavLink[]; }
 
 const DEFAULT_LINKS: NavLink[] = [
   { label: "Pricing", href: "/pricing" },
-  { label: "Features", href: "#features" },
-  { label: "How it works", href: "#how-it-works" },
+  { label: "Features", href: "/#features" },
+  { label: "How it works", href: "/#how-it-works" },
 ];
 
 export default function NavBar({ links = DEFAULT_LINKS }: NavBarProps) {
