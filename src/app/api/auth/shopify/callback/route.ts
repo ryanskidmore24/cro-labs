@@ -1,131 +1,56 @@
-import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
-import { prisma } from "@/lib/prisma";
-import { IntegrationType } from "@prisma/client";
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { NextRequest, NextResponse } from 'next/server';
+import { clearOAuthCookie, verifyOAuthState } from '@/lib/auth/oauth-state';
+import { parseShopDomain } from '@/lib/integrations/shopify-domain';
+import { saveIntegration } from '@/lib/integrations/store';
+
+function hasValidHmac(params: URLSearchParams, secret: string): boolean {
+  const given = Buffer.from(params.get('hmac') ?? '', 'hex');
+  const rest = new URLSearchParams([...params.entries()].filter(([k]) => k !== 'hmac'));
+  rest.sort();
+  const expected = createHmac('sha256', secret).update(rest.toString()).digest();
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
 
 /**
- * GET /api/auth/shopify/callback?code=<code>&shop=<shop>&state=<state>&hmac=<hmac>&...
+ * GET /api/auth/shopify/callback?code=…&shop=…&state=…&hmac=…
  *
- * Handles the OAuth callback from Shopify. Validates the HMAC, exchanges
- * the temporary code for a permanent access token, and stores it.
+ * Checks that the reply came from Shopify, for the store and account that
+ * started the flow, then exchanges the code for an access token and stores it.
  */
 export async function GET(request: NextRequest) {
-  const { searchParams } = request.nextUrl;
-  const code = searchParams.get("code");
-  const shop = searchParams.get("shop");
-  const hmac = searchParams.get("hmac");
-  const stateRaw = searchParams.get("state");
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+  const finish = (query: string) =>
+    clearOAuthCookie('shopify', NextResponse.redirect(`${appUrl}/integrations?${query}`));
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-
-  if (!code || !shop || !hmac || !stateRaw) {
-    return NextResponse.redirect(
-      `${appUrl}/integrations?error=shopify_missing_params`
-    );
-  }
-
-  // Validate HMAC
+  const params = request.nextUrl.searchParams;
   const secret = process.env.SHOPIFY_API_SECRET;
-  if (!secret) {
-    return NextResponse.redirect(
-      `${appUrl}/integrations?error=shopify_not_configured`
-    );
-  }
+  if (!secret) return finish('error=shopify_not_configured');
+  if (!hasValidHmac(params, secret)) return finish('error=shopify_invalid_hmac');
 
-  const params = new URLSearchParams(searchParams.toString());
-  params.delete("hmac");
-  // Sort the params alphabetically for HMAC validation
-  const sortedParams = new URLSearchParams(
-    [...params.entries()].sort(([a], [b]) => a.localeCompare(b))
-  );
-  const message = sortedParams.toString();
-  const computedHmac = crypto
-    .createHmac("sha256", secret)
-    .update(message)
-    .digest("hex");
+  const flow = await verifyOAuthState('shopify', request);
+  const shop = parseShopDomain(params.get('shop'));
+  if (!flow || !shop || shop !== flow.data.shop) return finish('error=shopify_invalid_state');
 
-  if (
-    !crypto.timingSafeEqual(
-      Buffer.from(computedHmac, "hex"),
-      Buffer.from(hmac, "hex")
-    )
-  ) {
-    return NextResponse.redirect(
-      `${appUrl}/integrations?error=shopify_invalid_hmac`
-    );
-  }
-
-  // Parse state
-  let state: { orgId: string; nonce: string };
-  try {
-    state = JSON.parse(stateRaw);
-  } catch {
-    return NextResponse.redirect(
-      `${appUrl}/integrations?error=shopify_invalid_state`
-    );
-  }
+  const code = params.get('code');
+  if (!code) return finish('error=shopify_missing_params');
 
   try {
-    // Exchange code for permanent access token
-    const tokenResponse = await fetch(
-      `https://${shop}/admin/oauth/access_token`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_id: process.env.SHOPIFY_API_KEY,
-          client_secret: process.env.SHOPIFY_API_SECRET,
-          code,
-        }),
-      }
-    );
-
+    const tokenResponse = await fetch(`https://${shop}/admin/oauth/access_token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: process.env.SHOPIFY_API_KEY, client_secret: secret, code }),
+    });
     if (!tokenResponse.ok) {
-      const errText = await tokenResponse.text().catch(() => "");
-      console.error("Shopify token exchange failed:", errText);
-      return NextResponse.redirect(
-        `${appUrl}/integrations?error=shopify_token_exchange_failed`
-      );
+      console.error('Shopify token exchange failed:', tokenResponse.status);
+      return finish('error=shopify_token_exchange_failed');
     }
 
-    const tokenData = (await tokenResponse.json()) as {
-      access_token: string;
-      scope: string;
-    };
-
-    // Upsert integration record
-    const existing = await prisma.integration.findFirst({
-      where: { organizationId: state.orgId, type: IntegrationType.SHOPIFY },
-      select: { id: true },
-    });
-
-    await prisma.integration.upsert({
-      where: { id: existing?.id ?? "00000000-0000-0000-0000-000000000000" },
-      update: {
-        accessToken: tokenData.access_token,
-        refreshToken: null,
-        expiresAt: null,
-        metadata: { shop, scope: tokenData.scope },
-        enabled: true,
-      },
-      create: {
-        organizationId: state.orgId,
-        type: IntegrationType.SHOPIFY,
-        accessToken: tokenData.access_token,
-        refreshToken: null,
-        expiresAt: null,
-        metadata: { shop, scope: tokenData.scope },
-        enabled: true,
-      },
-    });
-
-    return NextResponse.redirect(
-      `${appUrl}/integrations?success=shopify&shop=${encodeURIComponent(shop)}`
-    );
+    const token = (await tokenResponse.json()) as { access_token: string; scope: string };
+    await saveIntegration(flow.member.orgId, 'SHOPIFY', { accessToken: token.access_token }, { shop, scope: token.scope });
+    return finish(`success=shopify&shop=${encodeURIComponent(shop)}`);
   } catch (err) {
-    console.error("Shopify OAuth callback error:", err);
-    return NextResponse.redirect(
-      `${appUrl}/integrations?error=shopify_callback_failed`
-    );
+    console.error('Shopify OAuth callback error:', err);
+    return finish('error=shopify_callback_failed');
   }
 }

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     }),
     prisma.organization.findUnique({
       where: { id: session.orgId },
-      select: { id: true, name: true, slug: true, publicKey: true, plan: true },
+      select: { id: true, name: true, slug: true, publicKey: true, plan: true, subscriptionStatus: true, subscriptionPeriodEnd: true },
     }),
   ]);
 

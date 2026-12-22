@@ -71,6 +71,7 @@ export {
 import { prisma } from "@/lib/prisma";
 import { IntegrationType } from "@prisma/client";
 import { refreshGoogleToken } from "./google-auth";
+import { readTokens, saveIntegration } from "./store";
 
 import * as ga4 from "./ga4-client";
 import * as searchConsole from "./search-console-client";
@@ -190,26 +191,19 @@ export async function getIntegrationClient(
     );
   }
 
-  let { accessToken } = integration;
+  const tokens = readTokens(integration);
+  let { accessToken } = tokens;
 
   // Auto-refresh Google tokens if expired
   if (
     (type === IntegrationType.GA4 || type === IntegrationType.SEARCH_CONSOLE) &&
-    integration.refreshToken &&
+    tokens.refreshToken &&
     integration.expiresAt &&
     integration.expiresAt <= new Date()
   ) {
-    const refreshed = await refreshGoogleToken(integration.refreshToken);
+    const refreshed = await refreshGoogleToken(tokens.refreshToken);
     accessToken = refreshed.accessToken;
-
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: {
-        accessToken: refreshed.accessToken,
-        refreshToken: refreshed.refreshToken ?? integration.refreshToken,
-        expiresAt: refreshed.expiresAt,
-      },
-    });
+    await saveIntegration(orgId, type, refreshed);
   }
 
   switch (type) {
@@ -255,13 +249,13 @@ export async function getIntegrationClient(
         type: "CLARITY",
         projectId,
         getHeatmapData: (pageUrl, dateRange) =>
-          clarity.getHeatmapData(projectId, pageUrl, dateRange),
+          clarity.getHeatmapData({ projectId, apiKey: accessToken }, pageUrl, dateRange),
         getSessionRecordings: (filters) =>
-          clarity.getSessionRecordings(projectId, filters),
+          clarity.getSessionRecordings({ projectId, apiKey: accessToken }, filters),
         getSmartEvents: (dateRange) =>
-          clarity.getSmartEvents(projectId, dateRange),
+          clarity.getSmartEvents({ projectId, apiKey: accessToken }, dateRange),
         getDashboardMetrics: (dateRange) =>
-          clarity.getDashboardMetrics(projectId, dateRange),
+          clarity.getDashboardMetrics({ projectId, apiKey: accessToken }, dateRange),
       };
     }
 
