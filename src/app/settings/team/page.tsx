@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { UserPlus, Trash2, ChevronDown } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { UserPlus, Trash2 } from "lucide-react";
 
 interface Member {
   id: string;
@@ -27,17 +27,34 @@ export default function TeamPage() {
   const [currentUserId, setCurrentUserId] = useState("");
   const [currentRole, setCurrentRole] = useState("");
 
-  async function load() {
-    const [meRes, membersRes] = await Promise.all([
-      fetch("/api/auth/me").then(r => r.json()),
-      fetch("/api/org/members").then(r => r.json()),
-    ]);
-    if (meRes.user) { setCurrentUserId(meRes.user.id); setCurrentRole(meRes.orgRole); }
-    if (membersRes.members) setMembers(membersRes.members);
-    if (membersRes.invites) setInvites(membersRes.invites);
-  }
+  const load = useCallback(
+    () =>
+      Promise.all([
+        fetch("/api/auth/me").then((r) => r.json()),
+        fetch("/api/org/members").then((r) => r.json()),
+      ])
+        .then(([me, team]) => {
+          if (me.user) { setCurrentUserId(me.user.id); setCurrentRole(me.orgRole); }
+          if (team.members) setMembers(team.members);
+          if (team.invites) setInvites(team.invites);
+        })
+        .catch(() => setError("The team could not be loaded.")),
+    [],
+  );
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  /** Send a change, show the reason if it was refused, and reload the list. */
+  async function change(url: string, init: RequestInit) {
+    setError(""); setSuccess("");
+    try {
+      const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...init });
+      if (!res.ok) setError((await res.json()).error ?? "That change was refused.");
+    } catch {
+      setError("Something went wrong.");
+    }
+    await load();
+  }
 
   async function sendInvite(e: React.FormEvent) {
     e.preventDefault();
@@ -61,28 +78,12 @@ export default function TeamPage() {
     }
   }
 
-  async function revokeInvite(email: string) {
-    await fetch(`/api/org/invite?email=${encodeURIComponent(email)}`, { method: "DELETE" });
-    load();
-  }
-
-  async function removeMember(userId: string) {
-    await fetch("/api/org/members", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId }),
-    });
-    load();
-  }
-
-  async function changeRole(userId: string, role: string) {
-    await fetch("/api/org/members", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId, role }),
-    });
-    load();
-  }
+  const revokeInvite = (email: string) =>
+    change(`/api/org/invite?email=${encodeURIComponent(email)}`, { method: "DELETE" });
+  const removeMember = (userId: string) =>
+    change("/api/org/members", { method: "DELETE", body: JSON.stringify({ userId }) });
+  const changeRole = (userId: string, role: string) =>
+    change("/api/org/members", { method: "PATCH", body: JSON.stringify({ userId, role }) });
 
   const canManage = currentRole === "OWNER" || currentRole === "ADMIN";
 

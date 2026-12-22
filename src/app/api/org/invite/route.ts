@@ -4,6 +4,7 @@ import { getMemberFromRequest } from '@/lib/auth/member';
 import { prisma } from '@/lib/prisma';
 import { generateToken } from '@/lib/auth/tokens';
 import { sendInviteEmail } from '@/lib/email';
+import { PLANS } from '@/lib/billing/plans';
 
 const InviteSchema = z.object({
   email: z.string().email(),
@@ -31,10 +32,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'User is already a member of this organization' }, { status: 409 });
   }
 
-  const [org, inviter] = await Promise.all([
-    prisma.organization.findUnique({ where: { id: session.orgId }, select: { name: true } }),
+  const [org, inviter, memberCount, inviteCount] = await Promise.all([
+    prisma.organization.findUniqueOrThrow({ where: { id: session.orgId }, select: { name: true, plan: true } }),
     prisma.user.findUnique({ where: { id: session.userId }, select: { name: true, email: true } }),
+    prisma.organizationMember.count({ where: { organizationId: session.orgId } }),
+    prisma.orgInvite.count({
+      where: { organizationId: session.orgId, expiresAt: { gt: new Date() }, email: { not: email } },
+    }),
   ]);
+
+  const plan = PLANS[org.plan];
+  if (plan.seats !== null && memberCount + inviteCount >= plan.seats) {
+    return NextResponse.json(
+      { error: `Your ${plan.name} plan includes ${plan.seats} seat${plan.seats === 1 ? '' : 's'}. Upgrade to invite more people.` },
+      { status: 403 },
+    );
+  }
 
   const token = generateToken();
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
@@ -46,9 +59,10 @@ export async function POST(req: NextRequest) {
   });
 
   try {
-    await sendInviteEmail(email, inviter?.name ?? inviter?.email ?? 'A teammate', org?.name ?? 'your team', token);
+    await sendInviteEmail(email, inviter?.name ?? inviter?.email ?? 'A teammate', org.name, token);
   } catch (e) {
     console.error('Failed to send invite email:', e);
+    return NextResponse.json({ error: 'The invite email could not be sent. Please try again.' }, { status: 502 });
   }
 
   return NextResponse.json({ ok: true });

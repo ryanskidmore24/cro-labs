@@ -15,6 +15,8 @@ export async function GET(req: NextRequest) {
 
   const invites = await prisma.orgInvite.findMany({
     where: { organizationId: session.orgId, expiresAt: { gt: new Date() } },
+    // Never the token: whoever has it can join as the invited person.
+    select: { id: true, email: true, role: true, expiresAt: true },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -42,7 +44,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const member = await prisma.organizationMember.updateMany({
-    where: { organizationId: session.orgId, userId },
+    where: { organizationId: session.orgId, userId, role: { not: 'OWNER' } },
     data: { role },
   });
 
@@ -67,9 +69,10 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot remove yourself' }, { status: 400 });
   }
 
-  await prisma.organizationMember.deleteMany({
-    where: { organizationId: session.orgId, userId },
+  const removed = await prisma.organizationMember.deleteMany({
+    where: { organizationId: session.orgId, userId, role: { not: 'OWNER' } },
   });
+  if (removed.count === 0) return NextResponse.json({ error: 'Member not found' }, { status: 404 });
 
   return NextResponse.json({ ok: true });
 }
