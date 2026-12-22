@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { getSessionFromRequest } from "@/lib/auth/session";
+import { getMemberFromRequest } from "@/lib/auth/member";
 
 const SHOPIFY_SCOPES = ["read_orders", "read_products", "read_customers"].join(",");
 
@@ -10,7 +10,7 @@ const SHOPIFY_SCOPES = ["read_orders", "read_products", "read_customers"].join("
  * Redirects to Shopify's OAuth authorize URL. orgId is taken from session.
  */
 export async function GET(request: NextRequest) {
-  const session = await getSessionFromRequest(request);
+  const session = await getMemberFromRequest(request);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = request.nextUrl;

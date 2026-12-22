@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
 import { redirect } from "next/navigation";
 import TestRow from "@/components/dashboard/TestRow";
 import Link from "next/link";
@@ -10,7 +10,7 @@ interface Props {
 }
 
 export default async function TestsPage({ searchParams }: Props) {
-  const session = await getSession();
+  const session = await getMember();
   if (!session) redirect("/login");
 
   const params = await searchParams;

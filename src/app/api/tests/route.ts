@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSessionFromRequest } from '@/lib/auth/session';
+import { getMemberFromRequest } from '@/lib/auth/member';
 
 const CreateTestSchema = z.object({
   name: z.string().min(1),
@@ -15,7 +15,7 @@ const CreateTestSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   try {

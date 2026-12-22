@@ -1,11 +1,11 @@
-import { getSession } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
 import { prisma } from "@/lib/prisma";
 import { redirect } from "next/navigation";
 import DashboardLayout from "@/components/shared/DashboardLayout";
 import SnippetInstallPanel from "@/components/settings/SnippetInstallPanel";
 
 export default async function SnippetSettingsPage() {
-  const session = await getSession();
+  const session = await getMember();
   if (!session) redirect("/login");
 
   const org = await prisma.organization.findUnique({

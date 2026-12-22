@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSessionFromRequest } from '@/lib/auth/session';
+import { getMemberFromRequest } from '@/lib/auth/member';
 import { prisma } from '@/lib/prisma';
 import { stripe, PLANS, type PlanKey } from '@/lib/billing/stripe';
 
@@ -9,7 +9,7 @@ const Schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const parsed = Schema.safeParse(await req.json().catch(() => ({})));

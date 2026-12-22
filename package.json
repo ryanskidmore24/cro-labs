@@ -1,5 +1,5 @@
 {
-  "name": "pura-cro-platform",
+  "name": "conversion-path",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -11,7 +11,10 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "snippet:build": "esbuild snippets/cro-snippet.ts --bundle --minify --outfile=public/snippet.js --format=iife --target=es2020"
+    "snippet:build": "esbuild snippets/cro-snippet.ts --bundle --minify --outfile=public/snippet.js --format=iife --target=es2020",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run test/unit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
@@ -46,8 +49,10 @@
     "esbuild": "^0.24.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
+    "jsdom": "^26.1.0",
     "prisma": "^6.2.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

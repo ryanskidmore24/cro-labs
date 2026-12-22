@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSessionFromRequest } from '@/lib/auth/session';
+import { getMemberFromRequest } from '@/lib/auth/member';
 import { prisma } from '@/lib/prisma';
 import { generateToken } from '@/lib/auth/tokens';
 import { sendInviteEmail } from '@/lib/email';
@@ -11,7 +11,7 @@ const InviteSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (session.orgRole !== 'OWNER' && session.orgRole !== 'ADMIN') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
 
 // DELETE to revoke a pending invite
 export async function DELETE(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (session.orgRole !== 'OWNER' && session.orgRole !== 'ADMIN') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

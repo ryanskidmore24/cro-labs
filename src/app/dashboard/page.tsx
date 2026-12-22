@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth/session";
+import { getMember } from "@/lib/auth/member";
 import { redirect } from "next/navigation";
 import StatsCard from "@/components/dashboard/StatsCard";
 import TestRow from "@/components/dashboard/TestRow";
@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 export default async function DashboardPage() {
-  const session = await getSession();
+  const session = await getMember();
   if (!session) redirect("/login");
 
   const orgId = session.orgId;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGoogleAuthUrl, type GoogleScopeKey } from "@/lib/integrations/google-auth";
-import { getSessionFromRequest } from "@/lib/auth/session";
+import { getMemberFromRequest } from "@/lib/auth/member";
 
 /**
  * GET /api/auth/google?scope=ga4|search-console|both
@@ -9,7 +9,7 @@ import { getSessionFromRequest } from "@/lib/auth/session";
  * authenticated session rather than a query parameter.
  */
 export async function GET(request: NextRequest) {
-  const session = await getSessionFromRequest(request);
+  const session = await getMemberFromRequest(request);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
