@@ -1,9 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { getMember } from "@/lib/auth/member";
+import { BEST_VARIANT_RESULT, refreshRunningResults } from "@/lib/stats";
 import { redirect } from "next/navigation";
 import StatsCard from "@/components/dashboard/StatsCard";
 import TestRow from "@/components/dashboard/TestRow";
 import InsightCard from "@/components/dashboard/InsightCard";
+import { daysRunning } from "@/components/tests/status";
 import Link from "next/link";
 import {
   FlaskConical,
@@ -17,14 +19,17 @@ export default async function DashboardPage() {
   if (!session) redirect("/login");
 
   const orgId = session.orgId;
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-  const [activeTests, frictionSignals, totalTests, completedCount, recentConversions] =
+  await refreshRunningResults(orgId);
+
+  const [activeTests, frictionSignals, totalTests, completedCount, recentConverters] =
     await Promise.all([
       prisma.test.findMany({
         where: { organizationId: orgId, status: "RUNNING" },
         include: {
-          results: { orderBy: { computedAt: "desc" }, take: 1 },
+          results: BEST_VARIANT_RESULT,
           owner: { select: { name: true } },
         },
         orderBy: { startedAt: "desc" },
@@ -39,7 +44,8 @@ export default async function DashboardPage() {
       prisma.test.count({
         where: { organizationId: orgId, status: { in: ["COMPLETED", "SHIPPED"] } },
       }),
-      prisma.testEvent.count({
+      prisma.testEvent.groupBy({
+        by: ["visitorId"],
         where: {
           eventType: "CONVERSION",
           createdAt: { gte: thirtyDaysAgo },
@@ -52,7 +58,7 @@ export default async function DashboardPage() {
     activeTests.length > 0
       ? activeTests.reduce((sum, t) => {
           const start = t.startedAt ?? t.createdAt;
-          return sum + (Date.now() - start.getTime()) / (1000 * 60 * 60 * 24);
+          return sum + (now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24);
         }, 0) / activeTests.length
       : 0;
 
@@ -89,8 +95,8 @@ export default async function DashboardPage() {
           subtitle={`${totalTests} total`}
         />
         <StatsCard
-          title="Conversions (30d)"
-          value={recentConversions.toLocaleString()}
+          title="Converted visitors (30d)"
+          value={recentConverters.length.toLocaleString()}
           icon="trending"
           subtitle="From test traffic"
         />
@@ -139,11 +145,11 @@ export default async function DashboardPage() {
                       key={test.id}
                       id={test.id}
                       name={test.name}
-                      status={test.status as any}
+                      status={test.status}
                       primaryKpi={test.primaryKpi}
                       probability={latestResult?.bayesianProbability ?? undefined}
                       revenueLift={latestResult?.liftPercent ?? undefined}
-                      startedAt={test.startedAt?.toISOString() ?? null}
+                      days={daysRunning(test)}
                       targetUrl={test.targetUrl ?? undefined}
                     />
                   );

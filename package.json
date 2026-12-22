@@ -4,14 +4,14 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run snippet:build && next build",
     "start": "next start",
     "lint": "eslint",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "snippet:build": "esbuild snippets/cro-snippet.ts --bundle --minify --outfile=public/snippet.js --format=iife --target=es2020",
+    "snippet:build": "esbuild snippets/cro-snippet.ts --bundle --minify --outfile=public/snippet.js --format=iife --target=es2020 && esbuild snippets/editor-frame.ts --bundle --minify --outfile=public/editor-frame.js --format=iife --target=es2020",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run test/unit"

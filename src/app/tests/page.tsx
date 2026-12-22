@@ -1,9 +1,12 @@
+import { TestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getMember } from "@/lib/auth/member";
+import { BEST_VARIANT_RESULT, refreshRunningResults } from "@/lib/stats";
 import { redirect } from "next/navigation";
 import TestRow from "@/components/dashboard/TestRow";
+import { daysRunning } from "@/components/tests/status";
 import Link from "next/link";
-import { Plus, Filter } from "lucide-react";
+import { Plus } from "lucide-react";
 
 interface Props {
   searchParams: Promise<{ status?: string; kpi?: string; device?: string }>;
@@ -14,21 +17,23 @@ export default async function TestsPage({ searchParams }: Props) {
   if (!session) redirect("/login");
 
   const params = await searchParams;
-  const statusFilter = params.status;
+  const statusFilter = params.status && params.status in TestStatus ? (params.status as TestStatus) : undefined;
+
+  await refreshRunningResults(session.orgId);
 
   const tests = await prisma.test.findMany({
     where: {
       organizationId: session.orgId,
-      ...(statusFilter ? { status: statusFilter as any } : {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
     },
     include: {
-      results: { orderBy: { computedAt: "desc" }, take: 1 },
+      results: BEST_VARIANT_RESULT,
       owner: { select: { name: true } },
     },
     orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
   });
 
-  const statuses = ["ALL", "DRAFT", "QUEUED", "RUNNING", "COMPLETED", "SHIPPED", "ARCHIVED"];
+  const statuses = ["ALL", "DRAFT", "QUEUED", "RUNNING", "PAUSED", "COMPLETED", "SHIPPED", "ARCHIVED"];
 
   return (
     <div>
@@ -78,7 +83,7 @@ export default async function TestsPage({ searchParams }: Props) {
                 <th className="text-left py-3 px-4">Status</th>
                 <th className="text-left py-3 px-4">Primary KPI</th>
                 <th className="text-left py-3 px-4">Probability</th>
-                <th className="text-left py-3 px-4">Revenue Lift</th>
+                <th className="text-left py-3 px-4">Lift</th>
                 <th className="text-left py-3 px-4">Duration</th>
                 <th className="py-3 px-4"></th>
               </tr>
@@ -91,11 +96,11 @@ export default async function TestsPage({ searchParams }: Props) {
                     key={test.id}
                     id={test.id}
                     name={test.name}
-                    status={test.status as any}
+                    status={test.status}
                     primaryKpi={test.primaryKpi}
                     probability={r?.bayesianProbability ?? undefined}
                     revenueLift={r?.liftPercent ?? undefined}
-                    startedAt={test.startedAt?.toISOString() ?? null}
+                    days={daysRunning(test)}
                     targetUrl={test.targetUrl ?? undefined}
                   />
                 );

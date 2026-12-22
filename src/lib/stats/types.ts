@@ -1,3 +1,5 @@
+import type { SplitCheck } from './srm';
+
 /** Result of a Bayesian A/B test comparison (binary metric). */
 export interface BayesianResult {
   /** Probability that the variant beats the control (0-1). */
@@ -46,8 +48,8 @@ export interface GuardrailCheck {
   threshold: number;
   /** Operator used for comparison (GT, LT, GTE, LTE). */
   operator: string;
-  /** Current observed value for this metric. */
-  currentValue: number;
+  /** Relative change vs control (0.05 = +5%), or null when there is no data for it yet. */
+  currentValue: number | null;
   /** Whether the guardrail has been violated. */
   violated: boolean;
 }
@@ -57,11 +59,14 @@ export interface VariantResultSummary {
   variantId: string;
   variantName: string;
   isControl: boolean;
+  /** Unique visitors who saw this variant. */
   impressions: number;
+  /** Unique visitors who converted at least once. */
   conversions: number;
   conversionRate: number;
   revenue: number;
   revenuePerVisitor: number;
+  aov: number;
   bayesian: BayesianResult | null;
   revenueBayesian: RevenueTestResult | null;
 }
@@ -73,6 +78,8 @@ export interface TestResultSummary {
   status: string;
   primaryKpi: string;
   variants: VariantResultSummary[];
+  /** Whether visitors split between variants as planned. */
+  split: SplitCheck;
   guardrails: GuardrailCheck[];
   timeEstimate: TimeEstimate | null;
 }

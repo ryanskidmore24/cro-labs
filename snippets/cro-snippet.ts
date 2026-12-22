@@ -14,6 +14,10 @@
  * No external dependencies. Target: < 15KB minified+gzipped.
  */
 
+import { assignVariant, hash32 } from '../src/lib/experiments/bucketing';
+import { applyDomChange, type DomChange } from '../src/lib/experiments/dom-changes';
+import { isAddToCartForm, isStandaloneAddToCartClick } from '../src/lib/experiments/add-to-cart';
+
 // ---------------------------------------------------------------------------
 // Types (stripped at compile time)
 // ---------------------------------------------------------------------------
@@ -23,22 +27,12 @@ interface CROConfig {
   orgKey: string;
 }
 
-interface DOMChange {
-  action: 'modify_text' | 'restyle' | 'hide' | 'show' | 'move' | 'insert' | 'delete' | 'replace_html' | 'add_class' | 'remove_class';
-  selector: string;
-  value?: string;
-  styles?: Record<string, string>;
-  position?: 'before' | 'after' | 'prepend' | 'append';
-  targetSelector?: string;
-  html?: string;
-}
-
 interface Variant {
   id: string;
   name: string;
   isControl: boolean;
   weight: number;
-  domChanges: DOMChange[];
+  domChanges: DomChange[];
   cssChanges: string | null;
   jsChanges: string | null;
 }
@@ -73,12 +67,20 @@ interface VariantAssignment {
 // IIFE — the entire snippet runs inside an immediately-invoked function
 // ---------------------------------------------------------------------------
 
+declare global {
+  interface Window {
+    __CRO_INITIALIZED?: boolean;
+    __CRO_CONFIG?: CROConfig;
+    Shopify?: { checkout?: { total_price?: string } };
+  }
+}
+
 (function () {
   'use strict';
 
   // Prevent double initialization
-  if ((window as any).__CRO_INITIALIZED) return;
-  (window as any).__CRO_INITIALIZED = true;
+  if (window.__CRO_INITIALIZED) return;
+  window.__CRO_INITIALIZED = true;
 
   // -----------------------------------------------------------------------
   // Configuration
@@ -148,47 +150,6 @@ interface VariantAssignment {
   const device = detectDevice();
 
   // -----------------------------------------------------------------------
-  // Deterministic hashing for variant assignment
-  // -----------------------------------------------------------------------
-
-  /**
-   * FNV-1a 32-bit hash — fast, good distribution, no crypto overhead.
-   */
-  function fnv1a(str: string): number {
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < str.length; i++) {
-      hash ^= str.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193);
-    }
-    return hash >>> 0; // ensure unsigned
-  }
-
-  /**
-   * Deterministically assign a variant based on visitor+test hash.
-   * Returns the variant or null if visitor falls outside traffic allocation.
-   */
-  function assignVariant(test: Test): Variant | null {
-    const hash = fnv1a(visitorId! + ':' + test.id);
-    const bucket = hash % 10000; // 0-9999 = 0.01% granularity
-
-    // Traffic allocation: if bucket >= trafficPercent * 100, visitor is excluded
-    if (bucket >= test.trafficPercent * 100) return null;
-
-    // Distribute among variants by weight
-    const totalWeight = test.variants.reduce((s, v) => s + v.weight, 0);
-    if (totalWeight === 0) return null;
-
-    const variantBucket = hash % totalWeight;
-    let cumulative = 0;
-    for (const variant of test.variants) {
-      cumulative += variant.weight;
-      if (variantBucket < cumulative) return variant;
-    }
-
-    return test.variants[test.variants.length - 1];
-  }
-
-  // -----------------------------------------------------------------------
   // Mutual exclusion: if multiple tests target same page, pick one
   // -----------------------------------------------------------------------
 
@@ -196,7 +157,7 @@ interface VariantAssignment {
     if (tests.length <= 1) return tests;
 
     // Use visitor hash to deterministically pick which test the visitor enters
-    const hash = fnv1a(visitorId! + ':exclusion:' + tests.map(t => t.id).sort().join(','));
+    const hash = hash32(visitorId! + ':exclusion:' + tests.map(t => t.id).sort().join(','));
     const idx = hash % tests.length;
     return [tests[idx]];
   }
@@ -205,84 +166,12 @@ interface VariantAssignment {
   // DOM change application
   // -----------------------------------------------------------------------
 
-  function applyDOMChange(change: DOMChange): boolean {
-    const el = document.querySelector(change.selector);
-    if (!el) return false;
-
-    switch (change.action) {
-      case 'modify_text':
-        if (change.value !== undefined) el.textContent = change.value;
-        break;
-
-      case 'replace_html':
-        if (change.html !== undefined) el.innerHTML = change.html;
-        break;
-
-      case 'restyle':
-        if (change.styles) {
-          const htmlEl = el as HTMLElement;
-          for (const [prop, val] of Object.entries(change.styles)) {
-            htmlEl.style.setProperty(prop, val);
-          }
-        }
-        break;
-
-      case 'hide':
-        (el as HTMLElement).style.display = 'none';
-        break;
-
-      case 'show':
-        (el as HTMLElement).style.display = '';
-        break;
-
-      case 'move':
-        if (change.targetSelector) {
-          const target = document.querySelector(change.targetSelector);
-          if (!target) return false;
-          const pos = change.position || 'append';
-          switch (pos) {
-            case 'before': target.parentNode?.insertBefore(el, target); break;
-            case 'after': target.parentNode?.insertBefore(el, target.nextSibling); break;
-            case 'prepend': target.insertBefore(el, target.firstChild); break;
-            case 'append': target.appendChild(el); break;
-          }
-        }
-        break;
-
-      case 'insert':
-        if (change.html) {
-          const pos = change.position || 'append';
-          switch (pos) {
-            case 'before': el.insertAdjacentHTML('beforebegin', change.html); break;
-            case 'after': el.insertAdjacentHTML('afterend', change.html); break;
-            case 'prepend': el.insertAdjacentHTML('afterbegin', change.html); break;
-            case 'append': el.insertAdjacentHTML('beforeend', change.html); break;
-          }
-        }
-        break;
-
-      case 'delete':
-        el.remove();
-        break;
-
-      case 'add_class':
-        if (change.value) el.classList.add(...change.value.split(' '));
-        break;
-
-      case 'remove_class':
-        if (change.value) el.classList.remove(...change.value.split(' '));
-        break;
-    }
-
-    return true;
-  }
-
   /**
    * Apply all DOM changes for a variant. For elements not yet in the DOM,
    * set up a MutationObserver to retry.
    */
   function applyVariantChanges(variant: Variant): void {
-    const pendingChanges: DOMChange[] = [];
+    let pendingChanges: DomChange[] = [];
 
     // Apply CSS changes via a <style> tag
     if (variant.cssChanges) {
@@ -292,21 +181,17 @@ interface VariantAssignment {
       (document.head || document.documentElement).appendChild(style);
     }
 
-    // Apply DOM changes
-    for (const change of variant.domChanges) {
-      if (!applyDOMChange(change)) {
-        pendingChanges.push(change);
-      }
-    }
+    // Apply in order, keeping back any whose element isn't on the page yet
+    const applyPending = (): void => {
+      pendingChanges = pendingChanges.filter((change) => !applyDomChange(document, change));
+    };
+    pendingChanges = variant.domChanges;
+    applyPending();
 
     // Watch for pending elements via MutationObserver
     if (pendingChanges.length > 0) {
       const observer = new MutationObserver(() => {
-        for (let i = pendingChanges.length - 1; i >= 0; i--) {
-          if (applyDOMChange(pendingChanges[i])) {
-            pendingChanges.splice(i, 1);
-          }
-        }
+        applyPending();
         if (pendingChanges.length === 0) observer.disconnect();
       });
 
@@ -334,7 +219,7 @@ interface VariantAssignment {
   // Event tracking
   // -----------------------------------------------------------------------
 
-  let eventQueue: CROTrackEvent[] = [];
+  const eventQueue: CROTrackEvent[] = [];
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   const FLUSH_INTERVAL = 2000;
   const MAX_BATCH_SIZE = 50;
@@ -370,24 +255,14 @@ interface VariantAssignment {
       key: config.orgKey,
     });
 
-    // Use sendBeacon for reliability (works during page unload)
-    if (navigator.sendBeacon) {
-      const blob = new Blob([payload], { type: 'application/json' });
-      const sent = navigator.sendBeacon(config.apiUrl + '/api/snippet/events', blob);
-      if (!sent) {
-        // Fallback to fetch
-        fetchEvents(payload, config.apiUrl);
-      }
-    } else {
-      fetchEvents(payload, config.apiUrl);
-    }
-  }
-
-  function fetchEvents(payload: string, apiUrl: string): void {
-    fetch(apiUrl + '/api/snippet/events', {
+    // `keepalive` lets the request finish while the page unloads. Not sendBeacon:
+    // it always sends credentials, which browsers refuse for a cross-site endpoint
+    // open to any origin. Plain text avoids a preflight request.
+    fetch(config.apiUrl + '/api/snippet/events', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'text/plain' },
       body: payload,
+      credentials: 'omit',
       keepalive: true,
     }).catch(() => {
       // Silently fail — do not block the merchant's site
@@ -468,18 +343,19 @@ interface VariantAssignment {
         });
       }
 
-      // Detect Shopify add-to-cart
-      if (isAddToCartClick(target)) {
-        for (const a of assignments) {
-          queueEvent({
-            testId: a.testId,
-            variantId: a.variantId,
-            eventType: 'CONVERSION',
-            eventData: { type: 'add_to_cart' },
-          });
-        }
-      }
+      if (isStandaloneAddToCartClick(target)) trackAddToCart(assignments);
     }, { capture: true, passive: true });
+  }
+
+  function trackAddToCart(assignments: VariantAssignment[]): void {
+    for (const a of assignments) {
+      queueEvent({
+        testId: a.testId,
+        variantId: a.variantId,
+        eventType: 'CONVERSION',
+        eventData: { type: 'add_to_cart' },
+      });
+    }
   }
 
   function setupFormTracking(assignments: VariantAssignment[]): void {
@@ -487,7 +363,9 @@ interface VariantAssignment {
       const form = e.target as HTMLFormElement;
       if (!form) return;
 
-      const action = form.action || '';
+      if (isAddToCartForm(form)) trackAddToCart(assignments);
+
+      const action = form.getAttribute('action') || '';
       for (const a of assignments) {
         queueEvent({
           testId: a.testId,
@@ -505,28 +383,6 @@ interface VariantAssignment {
   // -----------------------------------------------------------------------
   // Shopify-specific detection
   // -----------------------------------------------------------------------
-
-  function isAddToCartClick(el: Element): boolean {
-    // Common Shopify add-to-cart selectors and patterns
-    const atcSelectors = [
-      '[name="add"]',
-      '.product-form__submit',
-      '.add-to-cart',
-      '.btn-add-to-cart',
-      '[data-add-to-cart]',
-      'button[type="submit"]',
-    ];
-
-    for (const sel of atcSelectors) {
-      if (el.matches(sel) || el.closest(sel)) return true;
-    }
-
-    // Check form action
-    const form = el.closest('form');
-    if (form && /\/cart\/add/i.test(form.action)) return true;
-
-    return false;
-  }
 
   function isThankYouPage(): boolean {
     return /\/thank[-_]?you/i.test(location.pathname) ||
@@ -558,7 +414,7 @@ interface VariantAssignment {
 
   function readConfig(): CROConfig | null {
     // Check window.__CRO_CONFIG first
-    const winConfig = (window as any).__CRO_CONFIG;
+    const winConfig = window.__CRO_CONFIG;
     if (winConfig && winConfig.apiUrl && winConfig.orgKey) {
       return { apiUrl: winConfig.apiUrl, orgKey: winConfig.orgKey };
     }
@@ -572,7 +428,7 @@ interface VariantAssignment {
       if (!orgKey) continue;
       const dataApi = script.getAttribute('data-api');
       const apiUrl = dataApi || (script.src ? new URL(script.src).origin : location.origin);
-      (window as any).__CRO_CONFIG = { apiUrl, orgKey };
+      window.__CRO_CONFIG = { apiUrl, orgKey };
       return { apiUrl, orgKey };
     }
 
@@ -591,7 +447,8 @@ interface VariantAssignment {
       const raw = sessionStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       const cached = JSON.parse(raw);
-      if (Date.now() - cached.ts > CACHE_TTL) {
+      // Tests are matched to a page, so a cached list is only good for that page
+      if (cached.path !== location.pathname || Date.now() - cached.ts > CACHE_TTL) {
         sessionStorage.removeItem(CACHE_KEY);
         return null;
       }
@@ -603,32 +460,10 @@ interface VariantAssignment {
 
   function setCachedTests(tests: Test[]): void {
     try {
-      sessionStorage.setItem(CACHE_KEY, JSON.stringify({ tests, ts: Date.now() }));
+      sessionStorage.setItem(CACHE_KEY, JSON.stringify({ tests, path: location.pathname, ts: Date.now() }));
     } catch {
       // sessionStorage full or disabled — ignore
     }
-  }
-
-  // -----------------------------------------------------------------------
-  // Assignment persistence (cookie)
-  // -----------------------------------------------------------------------
-
-  const ASSIGNMENT_COOKIE = '_cro_assign';
-
-  function getStoredAssignments(): Record<string, string> {
-    const raw = getCookie(ASSIGNMENT_COOKIE);
-    if (!raw) return {};
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return {};
-    }
-  }
-
-  function storeAssignment(testId: string, variantId: string): void {
-    const assignments = getStoredAssignments();
-    assignments[testId] = variantId;
-    setCookie(ASSIGNMENT_COOKIE, JSON.stringify(assignments));
   }
 
   // -----------------------------------------------------------------------
@@ -645,7 +480,7 @@ interface VariantAssignment {
           config.apiUrl +
           '/api/snippet/tests?' +
           'key=' + encodeURIComponent(config.orgKey) +
-          '&url=' + encodeURIComponent(location.href) +
+          '&url=' + encodeURIComponent(location.origin + location.pathname) +
           '&device=' + encodeURIComponent(device);
 
         const resp = await fetch(url);
@@ -661,26 +496,11 @@ interface VariantAssignment {
       tests = applyMutualExclusion(tests);
 
       const assignments: VariantAssignment[] = [];
-      const storedAssignments = getStoredAssignments();
 
       for (const test of tests) {
-        let variant: Variant | null = null;
-
-        // Check for existing assignment
-        const storedVariantId = storedAssignments[test.id];
-        if (storedVariantId) {
-          variant = test.variants.find(v => v.id === storedVariantId) || null;
-        }
-
-        // If no stored assignment, assign deterministically
-        if (!variant) {
-          variant = assignVariant(test);
-        }
-
+        // The same visitor always gets the same variant, so nothing needs storing
+        const variant = assignVariant(visitorId!, test);
         if (!variant) continue;
-
-        // Persist assignment
-        storeAssignment(test.id, variant.id);
 
         // Apply DOM changes (skip for control — it sees the original page)
         if (!variant.isControl) {
@@ -707,11 +527,8 @@ interface VariantAssignment {
       // Check if this is a Shopify thank-you page (conversion)
       if (isThankYouPage()) {
         // Try to extract order value from Shopify's checkout object
-        const shopify = (window as any).Shopify;
-        const revenue =
-          shopify?.checkout?.total_price
-            ? parseFloat(shopify.checkout.total_price)
-            : null;
+        const total = window.Shopify?.checkout?.total_price;
+        const revenue = total ? parseFloat(total) : null;
 
         for (const a of assignments) {
           queueEvent({
