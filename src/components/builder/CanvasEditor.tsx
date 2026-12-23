@@ -30,6 +30,7 @@ type PageState = { status: 'loading' } | { status: 'error' } | { status: 'ready'
 
 export default function CanvasEditor({ targetUrl, device, changes, onAddChange }: CanvasEditorProps) {
   const [page, setPage] = useState<PageState>({ status: 'loading' });
+  const [unlocks, setUnlocks] = useState(0);
   const [selection, setSelection] = useState<ElementSelection | null>(null);
   const [tab, setTab] = useState<'sections' | 'components'>('sections');
 
@@ -41,7 +42,7 @@ export default function CanvasEditor({ targetUrl, device, changes, onAddChange }
         if (!controller.signal.aborted) setPage({ status: 'error' });
       });
     return () => controller.abort();
-  }, [targetUrl]);
+  }, [targetUrl, unlocks]);
 
   const sections = useMemo(
     () => (page.status === 'ready' ? listSections(page.html, changes) : []),
@@ -119,7 +120,13 @@ export default function CanvasEditor({ targetUrl, device, changes, onAddChange }
       </div>
 
       <div className="flex-1 min-w-0 bg-gray-100 overflow-auto p-4 flex flex-col items-center">
-        <PageFrame targetUrl={targetUrl} device={device} changes={changes} onSelect={setSelection} />
+        <PageFrame
+          targetUrl={targetUrl}
+          device={device}
+          changes={changes}
+          onSelect={setSelection}
+          onUnlock={() => setUnlocks((n) => n + 1)}
+        />
       </div>
 
       {selection && (

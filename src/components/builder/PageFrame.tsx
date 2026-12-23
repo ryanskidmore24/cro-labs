@@ -3,25 +3,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BuilderChange, DevicePreview, ElementSelection } from './types';
 import { DEVICE_WIDTHS } from './types';
+import UnlockStore from './UnlockStore';
 
 interface PageFrameProps {
   targetUrl: string;
   device: DevicePreview;
   changes: BuilderChange[];
   onSelect: (selection: ElementSelection | null) => void;
+  onUnlock?: () => void;
 }
 
 /**
  * The store page with the variant's changes applied, in a sandboxed frame.
  * snippets/editor-frame.ts runs inside it; the two only exchange messages.
  */
-export default function PageFrame({ targetUrl, device, changes, onSelect }: PageFrameProps) {
+export default function PageFrame({ targetUrl, device, changes, onSelect, onUnlock }: PageFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   /** The changes the frame shows, or null until it is ready to receive any. */
   const shown = useRef<BuilderChange[] | null>(null);
   const latest = useRef(changes);
   const [loaded, setLoaded] = useState(false);
   const [reloads, setReloads] = useState(0);
+  const [locked, setLocked] = useState(false);
 
   const send = useCallback((list: BuilderChange[]) => {
     // '*' because a sandboxed frame has no address of its own to name
@@ -50,6 +53,8 @@ export default function PageFrame({ targetUrl, device, changes, onSelect }: Page
         setLoaded(true);
         shown.current = latest.current;
         send(latest.current);
+      } else if (e.data?.type === 'store-locked') {
+        setLocked(true);
       } else if (e.data?.type === 'selection-cleared') {
         onSelect(null);
       } else if (e.data?.type === 'element-selected') {
@@ -77,6 +82,17 @@ export default function PageFrame({ targetUrl, device, changes, onSelect }: Page
         sandbox="allow-scripts allow-forms"
         title="Store page preview"
       />
+      {locked && (
+        <UnlockStore
+          targetUrl={targetUrl}
+          onUnlock={() => {
+            setLocked(false);
+            setLoaded(false);
+            setReloads((n) => n + 1);
+            onUnlock?.();
+          }}
+        />
+      )}
       {!loaded && (
         <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80">
           <div className="flex flex-col items-center gap-3">

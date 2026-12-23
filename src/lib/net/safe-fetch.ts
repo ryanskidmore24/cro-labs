@@ -80,10 +80,11 @@ interface RawResponse {
   body: Buffer;
 }
 
-function get(url: URL, headers: Record<string, string>, signal: AbortSignal): Promise<RawResponse> {
+function send(url: URL, headers: Record<string, string>, signal: AbortSignal, form?: string): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
     const client = url.protocol === 'https:' ? https : http;
-    const req = client.get(url, { headers, lookup: safeLookup, signal }, (res) => {
+    const method = form === undefined ? 'GET' : 'POST';
+    const req = client.request(url, { method, headers, lookup: safeLookup, signal }, (res) => {
       const chunks: Buffer[] = [];
       let size = 0;
       res.on('data', (chunk: Buffer) => {
@@ -95,6 +96,7 @@ function get(url: URL, headers: Record<string, string>, signal: AbortSignal): Pr
       res.on('error', reject);
     });
     req.on('error', reject);
+    req.end(form);
   });
 }
 
@@ -110,19 +112,60 @@ async function decode(body: Buffer, encoding: string | undefined): Promise<Buffe
   }
 }
 
-/** Returns the page's HTML and its final address after redirects. */
-export async function fetchPublicPage(input: string): Promise<{ status: number; url: URL; html: string }> {
+const HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml',
+  'Accept-Encoding': 'gzip, br',
+};
+
+/** Lets one store's pages past its password page. */
+export interface StoreAccess {
+  origin: string;
+  cookie: string;
+}
+
+/** Shopify sends every page of a locked store here, with a market prefix such as /en-gb on some. */
+function isPasswordPage(url: URL): boolean {
+  return /^(\/[a-z]{2}(-[a-z]{2})?)?\/password\/?$/i.test(url.pathname);
+}
+
+/**
+ * Enters a locked store's password, as a visitor would on its password page.
+ * Returns null if the store does not accept it.
+ */
+export async function unlockStore(input: string, password: string): Promise<StoreAccess | null> {
+  const { origin } = parseUrl(input);
+  const form = new URLSearchParams({ form_type: 'storefront_password', utf8: '✓', password }).toString();
+  const res = await send(
+    new URL('/password', origin),
+    { ...HEADERS, 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': String(Buffer.byteLength(form)) },
+    AbortSignal.timeout(TIMEOUT_MS),
+    form,
+  );
+  const cookie = (res.headers['set-cookie'] ?? []).map((line) => line.split(';')[0]).join('; ');
+  if (!cookie) return null;
+  // The store sets cookies either way. What counts is whether they open the door.
+  const access = { origin, cookie };
+  return (await fetchPublicPage(origin, access)).locked ? null : access;
+}
+
+interface Page {
+  status: number;
+  /** The address after redirects. */
+  url: URL;
+  html: string;
+  /** The store answered with its password page instead. */
+  locked: boolean;
+}
+
+export async function fetchPublicPage(input: string, access?: StoreAccess | null): Promise<Page> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
-  const headers = {
-    'User-Agent':
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
-    Accept: 'text/html,application/xhtml+xml',
-    'Accept-Encoding': 'gzip, br',
-  };
 
   let url = parseUrl(input);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await get(url, headers, signal);
+    const headers = access?.origin === url.origin ? { ...HEADERS, Cookie: access.cookie } : HEADERS;
+    const res = await send(url, headers, signal);
     if (res.status >= 300 && res.status < 400 && res.headers.location) {
       url = parseUrl(res.headers.location, url);
       continue;
@@ -130,7 +173,8 @@ export async function fetchPublicPage(input: string): Promise<{ status: number; 
     if (!/^(text\/html|application\/xhtml\+xml)\b/i.test(res.headers['content-type'] ?? '')) {
       throw new UnsafeUrlError('That address is not a web page.');
     }
-    return { status: res.status, url, html: (await decode(res.body, res.headers['content-encoding'])).toString('utf8') };
+    const html = (await decode(res.body, res.headers['content-encoding'])).toString('utf8');
+    return { status: res.status, url, html, locked: hop > 0 && isPasswordPage(url) };
   }
   throw new UnsafeUrlError('That page redirects too many times.');
 }

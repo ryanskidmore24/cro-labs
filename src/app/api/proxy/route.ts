@@ -3,6 +3,7 @@ import { canEdit, getMemberFromRequest, unauthorized } from '@/lib/auth/member';
 import { DomChangesSchema } from '@/lib/experiments/dom-change-schema';
 import type { DomChange } from '@/lib/experiments/dom-changes';
 import { fetchPublicPage, UnsafeUrlError } from '@/lib/net/safe-fetch';
+import { readStoreAccess } from '@/lib/net/store-access';
 
 /**
  * Serves a copy of a store page to the visual builder.
@@ -53,12 +54,13 @@ async function servePage(req: NextRequest, target: string | null, mode: Mode, ch
 
   let page;
   try {
-    page = await fetchPublicPage(target);
+    page = await fetchPublicPage(target, readStoreAccess(req));
   } catch (err) {
     if (err instanceof UnsafeUrlError) return errorPage(err.message, 400);
     console.error('Proxy fetch error:', err);
     return errorPage('The page could not be loaded.', 502);
   }
+  if (page.locked) return errorPage('This store is locked with a password.', 423, 'store-locked');
   if (page.status >= 400) return errorPage(`The store answered with an error (${page.status}).`, 502);
 
   const html = absolutizeUrls(page.html, page.url);
@@ -93,9 +95,10 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-function errorPage(message: string, status: number) {
+function errorPage(message: string, status: number, tellBuilder?: 'store-locked') {
+  const script = tellBuilder ? `<script>parent.postMessage({ type: '${tellBuilder}' }, '*')</script>` : '';
   return new NextResponse(
-    `<!doctype html><meta charset="utf-8"><p style="font:16px system-ui;padding:32px;color:#374151">${escapeHtml(message)}</p>`,
+    `<!doctype html><meta charset="utf-8"><p style="font:16px system-ui;padding:32px;color:#374151">${escapeHtml(message)}</p>${script}`,
     { status, headers: PAGE_HEADERS },
   );
 }
