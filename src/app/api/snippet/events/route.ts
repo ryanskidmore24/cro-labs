@@ -11,7 +11,7 @@ const EventSchema = z.object({
   sessionId: z.string().min(1).max(128),
   eventType: z.enum(['IMPRESSION', 'CLICK', 'CONVERSION', 'FORM_SUBMIT', 'SCROLL', 'CUSTOM']),
   eventData: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .refine((data) => JSON.stringify(data).length <= 4096, 'eventData is too large')
     .optional()
     .nullable(),

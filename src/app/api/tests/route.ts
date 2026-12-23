@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(test, { status: 201 });
   } catch (e) {
     if (e instanceof z.ZodError) {
-      return NextResponse.json({ error: e.errors }, { status: 400 });
+      return NextResponse.json({ error: e.issues }, { status: 400 });
     }
     console.error(e);
     return NextResponse.json({ error: 'Internal error' }, { status: 500 });

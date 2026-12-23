@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
+import { useRouter } from "next/navigation";
 import InsightCard from "@/components/dashboard/InsightCard";
 import { Brain, Search, Loader2, Sparkles, RefreshCw } from "lucide-react";
 
@@ -22,6 +23,7 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong.");
 
 export default function InsightsPage() {
+  const router = useRouter();
   const [signals, setSignals] = useState<Signal[]>([]);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
@@ -69,7 +71,7 @@ export default function InsightsPage() {
   }
 
   function handleCreateTest(hypothesisId: string) {
-    window.location.href = `/tests/new?hypothesisId=${hypothesisId}`;
+    router.push(`/tests/new?hypothesisId=${hypothesisId}`);
   }
 
   async function handleQuery() {
