@@ -112,4 +112,17 @@ describe('add-to-cart detection', () => {
     expect(isStandaloneAddToCartClick($('#n'))).toBe(false);
     expect(isStandaloneAddToCartClick($('#sold'))).toBe(false);
   });
+
+  // Markup from Dawn, Shopify's reference theme (snippets/card-product.liquid)
+  it("follows Dawn's product cards", () => {
+    document.body.innerHTML = `<modal-opener><button id="choose" type="submit" name="add" aria-haspopup="dialog"
+        data-product-url="/products/a">Choose options</button></modal-opener>
+      <product-form><form action="/cart/add" data-type="add-to-cart-form">
+        <button id="quick" type="submit" name="add" aria-haspopup="dialog">Add to cart</button></form></product-form>`;
+    // Only opens a popup: nothing is in the cart yet
+    expect(isStandaloneAddToCartClick($('#choose'))).toBe(false);
+    // Counted by its form's submit event, not by the click
+    expect(isStandaloneAddToCartClick($('#quick'))).toBe(false);
+    expect(isAddToCartForm($('#quick').closest('form'))).toBe(true);
+  });
 });

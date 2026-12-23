@@ -21,5 +21,7 @@ const BUTTONS = '[name="add"], [data-add-to-cart], .add-to-cart, .btn-add-to-car
 export function isStandaloneAddToCartClick(target: Element): boolean {
   const button = target.closest(BUTTONS);
   if (!button || button.matches(':disabled, [aria-disabled="true"]')) return false;
+  // "Choose options" on a product card only opens a popup. The add happens in there.
+  if (button.matches('[aria-haspopup]:not([aria-haspopup="false"])')) return false;
   return !isAddToCartForm(button.closest('form'));
 }
