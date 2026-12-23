@@ -15,7 +15,7 @@
  */
 
 import { assignVariant, hash32 } from '../src/lib/experiments/bucketing';
-import { applyDomChange, type DomChange } from '../src/lib/experiments/dom-changes';
+import { createChangeKeeper, type DomChange } from '../src/lib/experiments/dom-changes';
 import { isAddToCartForm, isStandaloneAddToCartClick } from '../src/lib/experiments/add-to-cart';
 
 // ---------------------------------------------------------------------------
@@ -171,8 +171,6 @@ declare global {
    * set up a MutationObserver to retry.
    */
   function applyVariantChanges(variant: Variant): void {
-    let pendingChanges: DomChange[] = [];
-
     // Apply CSS changes via a <style> tag
     if (variant.cssChanges) {
       const style = document.createElement('style');
@@ -181,28 +179,13 @@ declare global {
       (document.head || document.documentElement).appendChild(style);
     }
 
-    // Apply in order, keeping back any whose element isn't on the page yet
-    const applyPending = (): void => {
-      pendingChanges = pendingChanges.filter((change) => !applyDomChange(document, change));
-    };
-    pendingChanges = variant.domChanges;
-    applyPending();
-
-    // Watch for pending elements via MutationObserver
-    if (pendingChanges.length > 0) {
-      const observer = new MutationObserver(() => {
-        applyPending();
-        if (pendingChanges.length === 0) observer.disconnect();
-      });
-
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-      });
-
-      // Safety timeout: stop watching after 10 seconds
-      setTimeout(() => observer.disconnect(), 10000);
-    }
+    // Themes add and redraw parts of the page after it loads, so keep watching
+    const refresh = createChangeKeeper(document, variant.domChanges);
+    const observer = new MutationObserver(() => {
+      refresh();
+      observer.takeRecords(); // our own edits
+    });
+    observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
 
     // Execute JS changes (if any)
     if (variant.jsChanges) {

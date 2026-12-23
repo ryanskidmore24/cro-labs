@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isAddToCartForm, isStandaloneAddToCartClick } from '@/lib/experiments/add-to-cart';
 import { DomChangesSchema } from '@/lib/experiments/dom-change-schema';
-import { applyDomChange, type DomChange } from '@/lib/experiments/dom-changes';
+import { applyDomChange, createChangeKeeper, type DomChange } from '@/lib/experiments/dom-changes';
 import { listSections } from '@/components/builder/sections';
 
 // jsdom has no CSS.escape. The ids below need no escaping.
@@ -82,6 +82,70 @@ describe('section list in the builder', () => {
     expect(sections.map((s) => $(s.selector).id || $(s.selector).className || $(s.selector).tagName)).toEqual([
       'top', 'b', 'c', 'hero', 'FOOTER',
     ]);
+  });
+});
+
+describe('keeping changes when the theme redraws', () => {
+  /** What themes do when a shopper picks a size: swap in fresh HTML from the server. */
+  const redraw = (selector: string, html = PRODUCT) => ($(selector).innerHTML = html);
+  const PRODUCT = '<h1>Widget</h1><p class="price">$20</p><ul><li>One</li><li>Two</li></ul>';
+  const keep = (...changes: DomChange[]) => createChangeKeeper(document, changes);
+
+  beforeEach(() => {
+    document.body.innerHTML = `<main id="p">${PRODUCT}</main>`;
+  });
+
+  it('puts text, styles, attributes, insertions and moves back', () => {
+    const refresh = keep(
+      { action: 'modify_text', selector: 'h1', value: 'Better' },
+      { action: 'restyle', selector: 'h1', styles: { color: 'red' } },
+      { action: 'set_attribute', selector: 'h1', name: 'title', value: 'T' },
+      { action: 'insert', selector: 'h1', html: '<b>New</b>', position: 'after' },
+      { action: 'move', selector: 'ul', targetSelector: 'h1', position: 'before' },
+      { action: 'hide', selector: '.price' },
+    );
+    const changed = $('#p').innerHTML;
+    expect(changed).toContain('Better');
+    redraw('#p');
+    refresh();
+    expect($('#p').innerHTML).toBe(changed);
+    refresh();
+    expect($('#p').innerHTML).toBe(changed);
+  });
+
+  it("never overwrites the store's own update, such as another size's price", () => {
+    const refresh = keep({ action: 'modify_text', selector: '.price', value: '$20, free shipping' });
+    redraw('#p', PRODUCT.replace('$20', '$30'));
+    refresh();
+    expect($('.price').textContent).toBe('$30');
+    $('.price').textContent = '$20';
+    refresh();
+    expect($('.price').textContent).toBe('$20, free shipping');
+  });
+
+  it('deletes an element again only when that element is back', () => {
+    const refresh = keep({ action: 'delete', selector: 'li' });
+    refresh();
+    expect($('ul').textContent).toBe('Two');
+    redraw('#p');
+    refresh();
+    expect($('ul').textContent).toBe('Two');
+  });
+
+  it('swaps siblings again only if their surroundings were redrawn', () => {
+    const refresh = keep({ action: 'move_sibling', selector: '.price', direction: 'up' });
+    const first = () => $('#p').firstElementChild!.tagName;
+    expect(first()).toBe('P');
+    $('.price').outerHTML = '<p class="price">$20</p>';
+    refresh();
+    expect(first()).toBe('P');
+  });
+
+  it('applies a change once its element appears', () => {
+    const refresh = keep({ action: 'modify_text', selector: '.late', value: 'Hi' });
+    $('#p').insertAdjacentHTML('beforeend', '<i class="late">x</i>');
+    refresh();
+    expect($('.late').textContent).toBe('Hi');
   });
 });
 

@@ -57,8 +57,13 @@ function place(node: Node, target: Element, position: Placement): void {
 
 /** Apply one change. Returns false if its element is not on the page (yet). */
 export function applyDomChange(doc: Document, change: DomChange): boolean {
+  return apply(doc, change) !== null;
+}
+
+/** Returns the nodes the change added, or null if its element is not on the page. */
+function apply(doc: Document, change: DomChange): Node[] | null {
   const el = find(doc, change.selector);
-  if (!el) return false;
+  if (!el) return null;
 
   switch (change.action) {
     case 'modify_text':
@@ -91,12 +96,15 @@ export function applyDomChange(doc: Document, change: DomChange): boolean {
     case 'delete':
       el.remove();
       break;
-    case 'insert':
-      place(toFragment(doc, change.html), el, change.position);
-      break;
+    case 'insert': {
+      const fragment = toFragment(doc, change.html);
+      const added = Array.from(fragment.childNodes);
+      place(fragment, el, change.position);
+      return added;
+    }
     case 'move': {
       const target = find(doc, change.targetSelector);
-      if (!target) return false;
+      if (!target) return null;
       if (el !== target && !el.contains(target)) place(el, target, change.position);
       break;
     }
@@ -105,5 +113,100 @@ export function applyDomChange(doc: Document, change: DomChange): boolean {
       else el.nextElementSibling?.after(el);
       break;
   }
-  return true;
+  return [];
+}
+
+interface Applied {
+  el: HTMLElement;
+  parent: Element | null;
+  /** How many elements matched the selector before the change. */
+  matches: number;
+  /** What a text, HTML or attribute change replaced. */
+  before: string | null;
+  added: Node[];
+  repeats: number;
+}
+
+/** Stops an endless tug-of-war with a theme script that keeps undoing a change. */
+const MAX_REPEATS = 100;
+
+/**
+ * Applies a variant's changes and keeps them applied. Themes redraw parts of the
+ * page, for example the title and price when a shopper picks a size, and that
+ * brings back the original. Call the returned function after the page changes.
+ *
+ * Text is only replaced again where the original text is back. Anything else,
+ * such as the new size's price, is the store's own update and must stay.
+ */
+export function createChangeKeeper(doc: Document, changes: DomChange[]): () => void {
+  const applied = new Map<DomChange, Applied>();
+
+  function run(change: DomChange): void {
+    const el = find(doc, change.selector);
+    if (!el) return;
+    const first = applied.get(change);
+    const state = {
+      el,
+      parent: el.parentElement,
+      matches: count(doc, change.selector),
+      before: first ? first.before : replaces(el, change),
+      repeats: first ? first.repeats + 1 : 0,
+    };
+    const added = apply(doc, change);
+    if (added) applied.set(change, { ...state, added });
+  }
+
+  function refresh(): void {
+    for (const change of changes) {
+      const state = applied.get(change);
+      if (!state || (state.repeats < MAX_REPEATS && wasUndone(doc, change, state))) run(change);
+    }
+  }
+
+  refresh();
+  return refresh;
+}
+
+function count(doc: Document, selector: string): number {
+  try {
+    return doc.querySelectorAll(selector).length;
+  } catch {
+    return 0;
+  }
+}
+
+function replaces(el: HTMLElement, change: DomChange): string | null {
+  if (change.action === 'modify_text' || change.action === 'replace_html') return el.innerHTML;
+  if (change.action === 'set_attribute') return el.getAttribute(change.name);
+  return null;
+}
+
+function wasUndone(doc: Document, change: DomChange, state: Applied): boolean {
+  if (change.action === 'insert') return state.added.length > 0 && state.added.every((node) => !node.isConnected);
+
+  // If the page has fewer or more matches than before, this could be a different
+  // element, such as the next item after a deleted one. Leave that alone.
+  const redrawn = !state.el.isConnected && count(doc, change.selector) === state.matches;
+  const el = state.el.isConnected ? state.el : redrawn ? find(doc, change.selector) : null;
+  if (!el) return false;
+
+  switch (change.action) {
+    case 'modify_text':
+      return el.textContent !== change.value && replaces(el, change) === state.before;
+    case 'replace_html':
+      return redrawn && replaces(el, change) === state.before;
+    case 'set_attribute':
+      return el.getAttribute(change.name) !== change.value && replaces(el, change) === state.before;
+    case 'restyle':
+      return Object.keys(change.styles).every((prop) => !el.style.getPropertyValue(prop));
+    case 'hide':
+      return el.style.display !== 'none';
+    case 'show':
+      return el.style.display === 'none';
+    case 'move_sibling':
+      // Redrawn on its own it is still in its new place. Only undo with its surroundings.
+      return redrawn && !state.parent?.isConnected;
+    default:
+      return redrawn;
+  }
 }
