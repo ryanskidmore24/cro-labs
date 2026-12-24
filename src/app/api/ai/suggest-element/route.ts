@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { CLAUDE_MODEL } from "@/lib/ai/models";
 import { canEdit, getMemberFromRequest, viewOnly } from "@/lib/auth/member";
 
 export async function POST(req: NextRequest) {
@@ -25,12 +26,14 @@ Element details:
 Give 2-3 short, specific, actionable suggestions to improve this element's conversion impact. Focus on copy, contrast, size, urgency, or clarity. Be direct and concise — each suggestion in one sentence. No bullet symbols, just plain numbered list.`;
 
     const message = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 300,
+      model: CLAUDE_MODEL,
+      max_tokens: 4000,
+      output_config: { effort: "low" },
       messages: [{ role: "user", content: prompt }],
     });
 
-    const suggestion = (message.content[0] as { type: string; text: string }).text.trim();
+    const suggestion = message.content.map((block) => (block.type === "text" ? block.text : "")).join("").trim();
+    if (!suggestion) throw new Error(`No suggestion: ${message.stop_reason}`);
     return NextResponse.json({ suggestion });
   } catch (err) {
     console.error("AI suggest-element error:", err);

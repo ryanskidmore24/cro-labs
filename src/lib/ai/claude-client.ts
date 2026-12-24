@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { CLAUDE_MODEL } from "./models";
 import type {
   FrictionContext,
   Hypothesis,
@@ -20,8 +21,10 @@ function getClient(): Anthropic {
   return new Anthropic({ apiKey });
 }
 
-const MODEL = "claude-sonnet-4-20250514";
-const MAX_TOKENS = 4096;
+// Includes the thinking that comes before the answer
+const MAX_TOKENS = 16_000;
+
+const percent = (share: number | null) => (share === null ? "not known" : `${(share * 100).toFixed(1)}%`);
 
 // ─── JSON Extraction Helper ─────────────────────────────────────────────────
 
@@ -232,7 +235,7 @@ export async function generateHypotheses(
   const userMessage = buildHypothesisUserMessage(frictionData);
 
   const response = await client.messages.create({
-    model: MODEL,
+    model: CLAUDE_MODEL,
     max_tokens: MAX_TOKENS,
     system: HYPOTHESIS_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userMessage }],
@@ -291,7 +294,7 @@ ${truncatedHtml}
 Generate the DOM mutations needed to implement this hypothesis as an A/B test variant. Ensure changes are specific, reversible, and respect the brand identity.`;
 
   const response = await client.messages.create({
-    model: MODEL,
+    model: CLAUDE_MODEL,
     max_tokens: MAX_TOKENS,
     system: VARIANT_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userMessage }],
@@ -365,7 +368,7 @@ ${testData.guardrailResults
 Provide a thorough analysis of these results. Be specific about statistical confidence, practical significance, and business implications.`;
 
   const response = await client.messages.create({
-    model: MODEL,
+    model: CLAUDE_MODEL,
     max_tokens: MAX_TOKENS,
     system: RESULTS_ANALYSIS_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userMessage }],
@@ -486,7 +489,7 @@ ${dataContext.recentFrictionSignals
 Answer the user's question using the data above. If the data is insufficient, say so clearly and suggest what additional data would help.`;
 
   const response = await client.messages.create({
-    model: MODEL,
+    model: CLAUDE_MODEL,
     max_tokens: MAX_TOKENS,
     system: NL_QUERY_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userMessage }],
@@ -546,32 +549,7 @@ ${data.deviceBreakdown
 ${data.smartEvents
   .map(
     (e) =>
-      `- ${e.eventType} on ${e.pageUrl}${e.selector ? ` (${e.selector})` : ""}: ${e.count} occurrences, ${e.affectedSessions} sessions affected`
-  )
-  .join("\n")}`);
-  }
-
-  if (data.heatmapData) {
-    const topClicks = data.heatmapData.clicks
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 10);
-
-    sections.push(`## Heatmap Data (${data.heatmapData.pageUrl})
-**Total Sessions:** ${data.heatmapData.totalSessions.toLocaleString()}
-
-### Top Click Areas
-${topClicks
-  .map(
-    (c) =>
-      `- (${c.x}, ${c.y})${c.selector ? ` [${c.selector}]` : ""}: ${c.count} clicks`
-  )
-  .join("\n")}
-
-### Scroll Depth
-${data.heatmapData.scrollDepth
-  .map(
-    (s) =>
-      `- ${s.depthPercent}%: ${s.usersReached.toLocaleString()} users (${(s.percentageOfTotal * 100).toFixed(1)}%)`
+      `- ${e.eventType} on ${e.pageUrl}: ${e.count} occurrences, ${e.affectedSessions} sessions affected`
   )
   .join("\n")}`);
   }
@@ -579,8 +557,7 @@ ${data.heatmapData.scrollDepth
   if (data.clarityMetrics) {
     sections.push(`## Clarity Dashboard Metrics
 - Sessions: ${data.clarityMetrics.totalSessions.toLocaleString()}
-- Bounce Rate: ${(data.clarityMetrics.bounceRate * 100).toFixed(1)}%
-- Avg Scroll Depth: ${(data.clarityMetrics.scrollDepthAvg * 100).toFixed(1)}%
+- Avg Scroll Depth: ${percent(data.clarityMetrics.scrollDepthAvg)}
 - Rage Clicks: ${data.clarityMetrics.rageClicks}
 - Dead Clicks: ${data.clarityMetrics.deadClicks}
 - Quick Backs: ${data.clarityMetrics.quickBacks}

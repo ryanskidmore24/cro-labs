@@ -6,11 +6,12 @@ import { createOAuthState } from '@/lib/auth/oauth-state';
 const SCOPES: Record<string, GoogleScopeKey[]> = {
   ga4: ['GA4'],
   'search-console': ['SEARCH_CONSOLE'],
+  ads: ['GOOGLE_ADS'],
   both: ['GA4', 'SEARCH_CONSOLE'],
 };
 
 /**
- * GET /api/auth/google?scope=ga4|search-console|both
+ * GET /api/auth/google?scope=ga4|search-console|ads|both
  *
  * Redirects to Google's consent screen for the signed-in account.
  */
