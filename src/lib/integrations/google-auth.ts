@@ -7,6 +7,10 @@ const GOOGLE_SCOPES = {
   SEARCH_CONSOLE: [
     "https://www.googleapis.com/auth/webmasters.readonly",
   ],
+  // Google has no read-only scope for ads. This app only ever calls the search endpoint, which cannot change anything.
+  GOOGLE_ADS: [
+    "https://www.googleapis.com/auth/adwords",
+  ],
 } as const;
 
 export type GoogleScopeKey = keyof typeof GOOGLE_SCOPES;

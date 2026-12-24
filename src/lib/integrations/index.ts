@@ -37,15 +37,6 @@ export {
 } from "./search-console-client";
 
 export {
-  getHeatmapData,
-  getSessionRecordings,
-  getSmartEvents,
-  getDashboardMetrics,
-  type HeatmapData,
-  type HeatmapClick,
-  type ScrollDepthBucket,
-  type SessionRecording,
-  type SessionRecordingFilter,
   type SmartEvent,
   type DashboardMetrics,
 } from "./clarity-client";
@@ -53,13 +44,12 @@ export {
 // ─── Integration Client Helper ─────────────────────────────────────────────
 
 import { prisma } from "@/lib/prisma";
-import { IntegrationType } from "@prisma/client";
+import { IntegrationType, type Integration } from "@prisma/client";
 import { refreshGoogleToken } from "./google-auth";
 import { readTokens, saveIntegration } from "./store";
 
 import * as ga4 from "./ga4-client";
 import * as searchConsole from "./search-console-client";
-import * as clarity from "./clarity-client";
 
 export interface GA4Client {
   type: "GA4";
@@ -111,28 +101,16 @@ export interface SearchConsoleClient {
   ) => Promise<searchConsole.QueryTrendPoint[]>;
 }
 
-export interface ClarityClient {
-  type: "CLARITY";
-  projectId: string;
-  getHeatmapData: (
-    pageUrl: string,
-    dateRange: clarity.DateRange
-  ) => Promise<clarity.HeatmapData>;
-  getSessionRecordings: (
-    filters?: clarity.SessionRecordingFilter
-  ) => Promise<{ recordings: clarity.SessionRecording[]; totalCount: number }>;
-  getSmartEvents: (
-    dateRange: clarity.DateRange
-  ) => Promise<clarity.SmartEvent[]>;
-  getDashboardMetrics: (
-    dateRange: clarity.DateRange
-  ) => Promise<clarity.DashboardMetrics>;
-}
+export type IntegrationClient = GA4Client | SearchConsoleClient;
 
-export type IntegrationClient =
-  | GA4Client
-  | SearchConsoleClient
-  | ClarityClient;
+/** A token that works now. Google's last an hour and are renewed here. */
+export async function freshAccessToken(integration: Integration): Promise<string> {
+  const { accessToken, refreshToken } = readTokens(integration);
+  if (!refreshToken || !integration.expiresAt || integration.expiresAt > new Date(Date.now() + 60_000)) return accessToken;
+  const refreshed = await refreshGoogleToken(refreshToken);
+  await saveIntegration(integration.organizationId, integration.type, refreshed);
+  return refreshed.accessToken;
+}
 
 /**
  * Fetch stored credentials for a user's integration and return
@@ -141,8 +119,8 @@ export type IntegrationClient =
  * For Google integrations, automatically refreshes expired tokens.
  */
 export async function getIntegrationClient(
-  /** Shopify orders are not read through here: they are in our own `orders` table. */
-  type: Exclude<IntegrationType, "SHOPIFY">,
+  /** Everything else is copied into our own tables first: see lib/diagnosis/refresh.ts and lib/tracking. */
+  type: "GA4" | "SEARCH_CONSOLE",
   orgId: string
 ): Promise<IntegrationClient> {
   const integration = await prisma.integration.findFirst({
@@ -155,20 +133,7 @@ export async function getIntegrationClient(
     );
   }
 
-  const tokens = readTokens(integration);
-  let { accessToken } = tokens;
-
-  // Auto-refresh Google tokens if expired
-  if (
-    (type === IntegrationType.GA4 || type === IntegrationType.SEARCH_CONSOLE) &&
-    tokens.refreshToken &&
-    integration.expiresAt &&
-    integration.expiresAt <= new Date()
-  ) {
-    const refreshed = await refreshGoogleToken(tokens.refreshToken);
-    accessToken = refreshed.accessToken;
-    await saveIntegration(orgId, type, refreshed);
-  }
+  const accessToken = await freshAccessToken(integration);
 
   switch (type) {
     case IntegrationType.GA4:
@@ -200,28 +165,6 @@ export async function getIntegrationClient(
         getQueryTrends: (siteUrl, query, dateRange) =>
           searchConsole.getQueryTrends(siteUrl, query, dateRange, accessToken),
       };
-
-    case IntegrationType.CLARITY: {
-      const metadata = integration.metadata as { projectId?: string } | null;
-      const projectId = metadata?.projectId;
-      if (!projectId) {
-        throw new Error(
-          "Clarity integration is missing projectId in metadata. Please reconfigure."
-        );
-      }
-      return {
-        type: "CLARITY",
-        projectId,
-        getHeatmapData: (pageUrl, dateRange) =>
-          clarity.getHeatmapData({ projectId, apiKey: accessToken }, pageUrl, dateRange),
-        getSessionRecordings: (filters) =>
-          clarity.getSessionRecordings({ projectId, apiKey: accessToken }, filters),
-        getSmartEvents: (dateRange) =>
-          clarity.getSmartEvents({ projectId, apiKey: accessToken }, dateRange),
-        getDashboardMetrics: (dateRange) =>
-          clarity.getDashboardMetrics({ projectId, apiKey: accessToken }, dateRange),
-      };
-    }
 
     default: {
       const _exhaustive: never = type;

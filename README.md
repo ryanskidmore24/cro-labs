@@ -42,6 +42,13 @@ npm run build
 | Receiving visits | `src/app/api/collect/route.ts` |
 | Checkout pixel that stores paste into Shopify | `src/lib/tracking/pixel.ts` |
 | Orders: saving, and checking against Shopify | `src/lib/tracking/orders.ts`, `reconcile.ts` |
+| Ads and their cost, copied from Meta and Google | `src/lib/ads` |
+| When outside data is read again | `src/lib/diagnosis/refresh.ts` |
+| Counting visits step by step | `src/lib/diagnosis/visits.ts` |
+| Comparing with a page's normal rate, and the minimums | `src/lib/diagnosis/compare.ts` |
+| Findings and labelled reasons | `src/lib/diagnosis/diagnose.ts` |
+| Ad against landing page, by AI | `src/lib/diagnosis/promise.ts` |
+| Which AI models are used | `src/lib/ai/models.ts` |
 | Who sees which variant | `src/lib/experiments/bucketing.ts` |
 | Launch, pause, resume, end, archive | `src/lib/experiments/lifecycle.ts`, `service.ts` |
 | Results and the uneven-split warning | `src/lib/stats` |
@@ -59,6 +66,10 @@ Rules to keep:
 - Money only comes from Shopify, through signed updates or the check against its API. Nothing a browser sends sets an amount.
 - On Shopify, the script stores and sends nothing until the visitor's privacy settings allow analytics.
 - Orders are stored without names, emails or addresses. Don't add those fields to the order update list.
+- Ad accounts are only read. `src/lib/ads` must never call an endpoint that changes anything.
+- Every reason in the diagnosis carries its label, sample size and a link. Only our own numbers may be labelled "Measured",
+  and what an AI model says is always an "AI guess".
+- The AI step that reads ads and pages has no tools and gets no contact details.
 - The editor's preview stays sandboxed without `allow-same-origin`. It runs the store's own code.
 
 ## Database changes
@@ -85,6 +96,22 @@ One Shopify app serves every store. Create it once in the [Dev Dashboard](https:
 
 Order updates need a public HTTPS address, so they don't reach a local copy. "Check against Shopify" on the Traffic page
 does work locally.
+
+## Connecting ads
+
+Both need a public address for this app. After signing in, each customer picks the one ad account to read.
+
+**Meta.** Create a Business app in [Meta for Developers](https://developers.facebook.com/apps) with Facebook Login and the
+Marketing API. Add `<app address>/api/auth/meta/callback` as a valid OAuth redirect address, and put the app ID and secret
+in `META_APP_ID` and `META_APP_SECRET`. People with a role in the app can connect their own ad accounts right away. For
+customers' accounts Meta first has to approve the `ads_read` permission in App Review. A sign-in lasts about 60 days.
+
+**Google.** In the Google Cloud project behind `GOOGLE_CLIENT_ID`, turn on the Google Ads API, add the scope
+`https://www.googleapis.com/auth/adwords` to the consent screen, and add `<app address>/api/auth/google/callback` as a
+redirect address. On the API's overview page, apply for Explorer access or higher: without it only test accounts can be read.
+Google has no read-only scope for ads and may ask for a passkey at sign-in. A developer token is no longer needed.
+
+**Clarity.** Its export gives totals for the last 3 days and allows 10 reads a day. The app uses two, every 12 hours at most.
 
 ## Settings
 

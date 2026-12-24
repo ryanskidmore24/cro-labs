@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { IntegrationType } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { deleteAds } from '@/lib/ads/sync';
 import { canEdit, getMemberFromRequest, unauthorized, viewOnly } from '@/lib/auth/member';
 import { saveIntegration, toPublicIntegration } from '@/lib/integrations/store';
 
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ integration: toPublicIntegration(await prisma.integration.findUniqueOrThrow({ where })) });
 }
 
-/** Disconnecting deletes the stored tokens; it does not just hide them. */
+/** Disconnecting deletes the stored tokens and what was read with them; it does not just hide them. */
 export async function DELETE(req: NextRequest) {
   const member = await getMemberFromRequest(req);
   if (!member) return unauthorized();
@@ -75,5 +76,8 @@ export async function DELETE(req: NextRequest) {
   if (!type.success) return NextResponse.json({ error: 'Unknown integration' }, { status: 400 });
 
   await prisma.integration.deleteMany({ where: { organizationId: member.orgId, type: type.data } });
+  if (type.data === 'META_ADS') await deleteAds(member.orgId, 'meta');
+  if (type.data === 'GOOGLE_ADS') await deleteAds(member.orgId, 'google');
+  if (type.data === 'SEARCH_CONSOLE') await prisma.searchQueryPage.deleteMany({ where: { organizationId: member.orgId } });
   return NextResponse.json({ success: true });
 }

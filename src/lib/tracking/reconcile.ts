@@ -1,3 +1,4 @@
+import { mergeMetadata } from '@/lib/integrations/store';
 import { prisma } from '@/lib/prisma';
 import { fetchOrdersSince, getShopifyAccess, ShopifyError, subscribeToOrders } from '@/lib/integrations/shopify-client';
 import { saveOrder } from './orders';
@@ -64,10 +65,7 @@ export async function reconcileOrders(organizationId: string): Promise<Reconcili
     result.error = err instanceof ShopifyError ? err.message : 'The check did not finish. Please try again in a few minutes.';
   }
 
-  await prisma.$executeRaw`
-    UPDATE integrations SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify({ reconciliation: result })}::jsonb
-    WHERE organization_id = ${organizationId}::uuid AND type = 'SHOPIFY'
-  `;
+  await mergeMetadata(organizationId, 'SHOPIFY', { reconciliation: { ...result } });
   return result;
 }
 

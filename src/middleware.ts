@@ -41,6 +41,7 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith('/builder') ||
     pathname.startsWith('/insights') ||
     pathname.startsWith('/traffic') ||
+    pathname.startsWith('/diagnosis') ||
     pathname.startsWith('/integrations') ||
     pathname.startsWith('/settings') ||
     pathname.startsWith('/onboarding') ||

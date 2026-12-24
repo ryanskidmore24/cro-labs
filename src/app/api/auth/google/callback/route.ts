@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
     const types: IntegrationType[] = [];
     if (tokens.scope.includes('analytics.readonly')) types.push('GA4');
     if (tokens.scope.includes('webmasters.readonly')) types.push('SEARCH_CONSOLE');
+    if (tokens.scope.includes('auth/adwords')) types.push('GOOGLE_ADS');
 
     for (const type of types) await saveIntegration(flow.member.orgId, type, tokens);
     return finish(`success=google&types=${types.join(',')}`);
