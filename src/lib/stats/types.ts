@@ -61,8 +61,12 @@ export interface VariantResultSummary {
   isControl: boolean;
   /** Unique visitors who saw this variant. */
   impressions: number;
-  /** Unique visitors who converted at least once. */
+  /** Unique visitors who converted at least once: `conversionMetric` says what that means. */
   conversions: number;
+  /** Unique visitors who added something to the cart, and who bought something. */
+  addedToCart: number;
+  purchasers: number;
+  orders: number;
   conversionRate: number;
   revenue: number;
   revenuePerVisitor: number;
@@ -71,12 +75,16 @@ export interface VariantResultSummary {
   revenueBayesian: RevenueTestResult | null;
 }
 
+export type ConversionMetric = 'purchase' | 'add_to_cart';
+
 /** Full results summary for a test. */
 export interface TestResultSummary {
   testId: string;
   testName: string;
   status: string;
   primaryKpi: string;
+  /** Purchases once the store's orders are known, add to cart until then. */
+  conversionMetric: ConversionMetric;
   variants: VariantResultSummary[];
   /** Whether visitors split between variants as planned. */
   split: SplitCheck;

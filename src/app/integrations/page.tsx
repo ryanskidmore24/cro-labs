@@ -85,7 +85,7 @@ const INTEGRATIONS: IntegrationDef[] = [
   {
     type: "SHOPIFY",
     name: "Shopify",
-    description: "Order attribution, product data, and customer information",
+    description: "Orders and revenue, matched to the ad and session they came from",
     icon: ShoppingBag,
     color: "bg-green-600",
     connectUrl: "/api/auth/shopify",
