@@ -130,8 +130,19 @@ interface Applied {
 /** Stops an endless tug-of-war with a theme script that keeps undoing a change. */
 const MAX_REPEATS = 100;
 
+/** Changes that depend on what is around the element, so they need the whole page. */
+const NEEDS_WHOLE_PAGE: DomChangeAction[] = ['insert', 'move', 'move_sibling', 'delete', 'replace_html'];
+
+/** Whether the browser is done reading this element, so that nothing more will be added inside it. */
+function isParsed(doc: Document, el: Element): boolean {
+  if (doc.readyState !== 'loading') return true;
+  for (let node: Element | null = el; node; node = node.parentElement) if (node.nextSibling) return true;
+  return false;
+}
+
 /**
- * Applies a variant's changes and keeps them applied. Themes redraw parts of the
+ * Applies a variant's changes and keeps them applied. It can start while the
+ * page is still loading, so visitors see as little of the original as possible. Themes redraw parts of the
  * page, for example the title and price when a shopper picks a size, and that
  * brings back the original. Call the returned function after the page changes.
  *
@@ -140,10 +151,11 @@ const MAX_REPEATS = 100;
  */
 export function createChangeKeeper(doc: Document, changes: DomChange[]): () => void {
   const applied = new Map<DomChange, Applied>();
+  let loading = doc.readyState === 'loading';
 
   function run(change: DomChange): void {
     const el = find(doc, change.selector);
-    if (!el) return;
+    if (!el || !isParsed(doc, el)) return;
     const first = applied.get(change);
     const state = {
       el,
@@ -157,7 +169,14 @@ export function createChangeKeeper(doc: Document, changes: DomChange[]): () => v
   }
 
   function refresh(): void {
+    if (loading && doc.readyState !== 'loading') {
+      loading = false;
+      // More matching elements may have arrived since
+      for (const [change, state] of applied) state.matches = count(doc, change.selector);
+    }
     for (const change of changes) {
+      // Later changes may count on this one, so they wait too
+      if (loading && NEEDS_WHOLE_PAGE.includes(change.action)) return;
       const state = applied.get(change);
       if (!state || (state.repeats < MAX_REPEATS && wasUndone(doc, change, state))) run(change);
     }

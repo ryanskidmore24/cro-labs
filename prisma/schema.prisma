@@ -94,6 +94,16 @@ enum EventType {
   CUSTOM
 }
 
+enum TrackedEventType {
+  PAGE_VIEW
+  SCROLL
+  PRODUCT_VIEW
+  VARIANT_SELECT
+  ADD_TO_CART
+  CHECKOUT_START
+  PURCHASE
+}
+
 enum AiModel {
   CLAUDE
   GEMINI
@@ -124,21 +134,23 @@ enum GuardrailOperator {
 // ─── Models ──────────────────────────────────────────────────────────────────
 
 model Organization {
-  id                     String    @id @default(uuid()) @db.Uuid
-  name                   String
-  slug                   String    @unique
-  publicKey              String    @unique @map("public_key")
-  plan                   OrgPlan   @default(FREE)
-  stripeCustomerId       String?   @unique @map("stripe_customer_id")
-  stripeSubscriptionId   String?   @unique @map("stripe_subscription_id")
-  subscriptionStatus     String?   @map("subscription_status")
-  subscriptionPeriodEnd  DateTime? @map("subscription_period_end")
-  createdAt              DateTime  @default(now()) @map("created_at")
-  updatedAt              DateTime  @updatedAt @map("updated_at")
+  id                    String    @id @default(uuid()) @db.Uuid
+  name                  String
+  slug                  String    @unique
+  publicKey             String    @unique @map("public_key")
+  plan                  OrgPlan   @default(FREE)
+  stripeCustomerId      String?   @unique @map("stripe_customer_id")
+  stripeSubscriptionId  String?   @unique @map("stripe_subscription_id")
+  subscriptionStatus    String?   @map("subscription_status")
+  subscriptionPeriodEnd DateTime? @map("subscription_period_end")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
 
   members         OrganizationMember[]
   tests           Test[]
   integrations    Integration[]
+  visitors        Visitor[]
+  orders          Order[]
   frictionSignals FrictionSignal[]
   auditLogs       AuditLog[]
   hypotheses      Hypothesis[]
@@ -181,20 +193,20 @@ model OrganizationMember {
 }
 
 model User {
-  id                        String    @id @default(uuid()) @db.Uuid
-  email                     String    @unique
-  name                      String?
-  role                      UserRole  @default(VIEWER)
-  avatar                    String?
-  passwordHash              String?   @map("password_hash")
-  emailVerified             Boolean   @default(false) @map("email_verified")
-  verificationToken         String?   @unique @map("verification_token")
+  id                         String    @id @default(uuid()) @db.Uuid
+  email                      String    @unique
+  name                       String?
+  role                       UserRole  @default(VIEWER)
+  avatar                     String?
+  passwordHash               String?   @map("password_hash")
+  emailVerified              Boolean   @default(false) @map("email_verified")
+  verificationToken          String?   @unique @map("verification_token")
   verificationTokenExpiresAt DateTime? @map("verification_token_expires_at")
-  resetToken                String?   @unique @map("reset_token")
-  resetTokenExpiresAt       DateTime? @map("reset_token_expires_at")
-  googleId                  String?   @unique @map("google_id")
-  createdAt                 DateTime  @default(now()) @map("created_at")
-  updatedAt                 DateTime  @updatedAt @map("updated_at")
+  resetToken                 String?   @unique @map("reset_token")
+  resetTokenExpiresAt        DateTime? @map("reset_token_expires_at")
+  googleId                   String?   @unique @map("google_id")
+  createdAt                  DateTime  @default(now()) @map("created_at")
+  updatedAt                  DateTime  @updatedAt @map("updated_at")
 
   memberships OrganizationMember[]
   tests       Test[]
@@ -413,4 +425,109 @@ model GuardrailMetric {
 
   @@index([testId])
   @@map("guardrail_metrics")
+}
+
+// ─── Storefront tracking. Holds no names, emails or addresses. ───────────────
+
+/// A browser that agreed to analytics. The id comes from the storefront script.
+model Visitor {
+  organizationId String   @map("organization_id") @db.Uuid
+  id             String
+  firstSeenAt    DateTime @default(now()) @map("first_seen_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sessions     Session[]
+
+  @@id([organizationId, id])
+  @@map("visitors")
+}
+
+/// One visit. How it started is written once and never changes.
+model Session {
+  organizationId String   @map("organization_id") @db.Uuid
+  id             String
+  visitorId      String   @map("visitor_id")
+  startedAt      DateTime @map("started_at")
+  lastSeenAt     DateTime @map("last_seen_at")
+  newVisitor     Boolean  @map("new_visitor")
+  device         String
+  landingPath    String   @map("landing_path")
+  referrer       String?
+  channel        String
+  /// The ad platform the visit came from: meta, google, tiktok or microsoft.
+  platform       String?
+  utmSource      String?  @map("utm_source")
+  utmMedium      String?  @map("utm_medium")
+  utmCampaign    String?  @map("utm_campaign")
+  utmContent     String?  @map("utm_content")
+  utmTerm        String?  @map("utm_term")
+  campaignId     String?  @map("campaign_id")
+  /// Meta ad set, or Google / TikTok ad group.
+  adGroupId      String?  @map("ad_group_id")
+  adId           String?  @map("ad_id")
+  placement      String?
+  matchType      String?  @map("match_type")
+  network        String?
+  /// Click IDs by name, such as gclid. Only kept when the visitor allows marketing.
+  clickIds       Json?    @map("click_ids")
+
+  visitor Visitor        @relation(fields: [organizationId, visitorId], references: [organizationId, id], onDelete: Cascade)
+  events  TrackedEvent[]
+
+  @@id([organizationId, id])
+  @@index([organizationId, startedAt])
+  @@index([organizationId, visitorId])
+  @@map("sessions")
+}
+
+model TrackedEvent {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  sessionId      String           @map("session_id")
+  visitorId      String           @map("visitor_id")
+  /// Made by the sender, so that a repeated delivery is stored once.
+  key            String
+  type           TrackedEventType
+  path           String?
+  /// Product handle, variant ID, scroll depth, order ID and similar.
+  data           Json?
+  occurredAt     DateTime         @map("occurred_at")
+
+  session Session @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+  @@index([organizationId, sessionId])
+  @@index([organizationId, visitorId, type])
+  @@map("tracked_events")
+}
+
+/// A Shopify order. Shopify is the only source of the amount.
+model Order {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  shop             String
+  shopifyId        String    @map("shopify_id")
+  name             String
+  placedAt         DateTime  @map("placed_at")
+  /// When Shopify last changed it. Older updates that arrive late are ignored.
+  shopifyUpdatedAt DateTime  @map("shopify_updated_at")
+  /// What the customer owes now: includes tax and shipping, less refunds and removed items.
+  total            Decimal   @db.Decimal(16, 3)
+  currency         String
+  financialStatus  String?   @map("financial_status")
+  cancelledAt      DateTime? @map("cancelled_at")
+  test             Boolean   @default(false)
+  visitorId        String?   @map("visitor_id")
+  sessionId        String?   @map("session_id")
+  /// From the cart, so the ad is known even if its session was never recorded.
+  adId             String?   @map("ad_id")
+  savedAt          DateTime  @default(now()) @map("saved_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, shopifyId])
+  @@index([organizationId, placedAt])
+  @@index([organizationId, visitorId])
+  @@index([organizationId, sessionId])
+  @@map("orders")
 }

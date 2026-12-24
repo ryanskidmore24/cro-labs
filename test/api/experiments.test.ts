@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { EventType, TestStatus } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -152,7 +153,8 @@ describe('S7: events from storefronts', () => {
     expect(await count(await send('pk_wrong', test.id, variant, visitor)), 'wrong key').toBe(0);
     expect(await count(await send(mallory.publicKey, test.id, variant, visitor)), "another account's key").toBe(0);
     expect(await count(await send(alice.publicKey, test.id, test.variants[0].id, visitor)), 'wrong variant').toBe(0);
-    expect(await count(await send(alice.publicKey, test.id, variant, visitor, { revenue: -5 })), 'negative revenue').toBe(0);
+    // Purchases come from Shopify's orders, never from the browser
+    expect((await send(alice.publicKey, test.id, variant, visitor, { eventType: 'CONVERSION', revenue: 999 })).status).toBe(400);
     expect(await prisma.testEvent.count()).toBe(0);
   });
 });
@@ -163,6 +165,20 @@ describe('B6: results', () => {
       data: visitorIds.map((visitorId) => ({ testId, variantId, visitorId, sessionId: 's', eventType })),
     });
   }
+  /** Adds to cart, as the storefront script reports them. */
+  async function adds(visitorIds: string[]) {
+    const organizationId = alice.orgId;
+    const at = new Date();
+    const each = visitorIds.map((id) => ({ organizationId, id }));
+    await prisma.visitor.createMany({ data: each, skipDuplicates: true });
+    await prisma.session.createMany({
+      data: each.map(({ id }) => ({ organizationId, id, visitorId: id, startedAt: at, lastSeenAt: at, newVisitor: true, device: 'mobile', landingPath: '/', channel: 'direct' })),
+      skipDuplicates: true,
+    });
+    await prisma.trackedEvent.createMany({
+      data: visitorIds.map((id) => ({ organizationId, visitorId: id, sessionId: id, key: randomUUID(), type: 'ADD_TO_CART' as const, occurredAt: at })),
+    });
+  }
   const people = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 
   it('counts people, not page loads or repeat conversions', async () => {
@@ -171,11 +187,11 @@ describe('B6: results', () => {
     for (let i = 0; i < 3; i++) {
       await record(test.id, control.id, 'IMPRESSION', people('c', 100));
       await record(test.id, variant.id, 'IMPRESSION', people('v', 100));
-      await record(test.id, control.id, 'CONVERSION', people('c', 10));
-      await record(test.id, variant.id, 'CONVERSION', people('v', 20));
+      await adds(people('c', 10));
+      await adds(people('v', 20));
     }
     // Converted without ever being recorded as seeing the page
-    await record(test.id, variant.id, 'CONVERSION', people('ghost', 5));
+    await adds(people('ghost', 5));
 
     const results = await computeTestResults(test.id);
     expect(results.variants.map((v) => [v.isControl, v.impressions, v.conversions, v.conversionRate])).toEqual([
@@ -191,7 +207,7 @@ describe('B6: results', () => {
     const [control, variant] = test.variants;
     await record(test.id, control.id, 'IMPRESSION', people('c', 1000));
     await record(test.id, variant.id, 'IMPRESSION', people('v', 700));
-    await record(test.id, variant.id, 'CONVERSION', people('v', 300));
+    await adds(people('v', 300));
     expect((await computeTestResults(test.id)).split.status).toBe('mismatch');
     expect(await shouldAutoPromote(test.id)).toMatchObject({ promote: false, reason: expect.stringContaining('split') });
   });

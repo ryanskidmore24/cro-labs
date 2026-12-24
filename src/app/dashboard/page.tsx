@@ -24,7 +24,7 @@ export default async function DashboardPage() {
 
   await refreshRunningResults(orgId);
 
-  const [activeTests, frictionSignals, totalTests, completedCount, recentConverters] =
+  const [activeTests, frictionSignals, totalTests, completedCount, recentOrders] =
     await Promise.all([
       prisma.test.findMany({
         where: { organizationId: orgId, status: "RUNNING" },
@@ -44,14 +44,7 @@ export default async function DashboardPage() {
       prisma.test.count({
         where: { organizationId: orgId, status: { in: ["COMPLETED", "SHIPPED"] } },
       }),
-      prisma.testEvent.groupBy({
-        by: ["visitorId"],
-        where: {
-          eventType: "CONVERSION",
-          createdAt: { gte: thirtyDaysAgo },
-          test: { organizationId: orgId },
-        },
-      }),
+      prisma.order.count({ where: { organizationId: orgId, cancelledAt: null, placedAt: { gte: thirtyDaysAgo } } }),
     ]);
 
   const avgDuration =
@@ -95,10 +88,10 @@ export default async function DashboardPage() {
           subtitle={`${totalTests} total`}
         />
         <StatsCard
-          title="Converted visitors (30d)"
-          value={recentConverters.length.toLocaleString()}
+          title="Orders (30d)"
+          value={recentOrders.toLocaleString()}
           icon="trending"
-          subtitle="From test traffic"
+          subtitle="From Shopify"
         />
         <StatsCard
           title="Completed"

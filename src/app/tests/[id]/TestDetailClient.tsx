@@ -226,18 +226,20 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
               <div className="bg-white rounded-lg border border-gray-200 p-5">
                 <div className="text-sm text-gray-500 mb-1">Unique visitors</div>
                 <div className="text-2xl font-bold text-gray-900">{totalVisitors.toLocaleString("en-US")}</div>
-                <div className="text-xs text-gray-400 mt-1">{totalConverters.toLocaleString("en-US")} converted</div>
+                <div className="text-xs text-gray-400 mt-1">{totalConverters.toLocaleString("en-US")} {results?.conversionMetric === "purchase" ? "bought" : "added to cart"}</div>
               </div>
             </div>
           )}
 
           {/* Metrics Table */}
           {results && (
-            <div className="bg-white rounded-lg border border-gray-200">
+            <div className="overflow-x-auto bg-white rounded-lg border border-gray-200">
               <div className="p-4 border-b border-gray-100">
                 <h3 className="font-semibold text-gray-900">Variant Comparison</h3>
                 <p className="mt-1 text-xs text-gray-500">
-                  Each visitor counts once. A conversion is an add to cart; purchases are not tracked yet.
+                  {results.conversionMetric === "purchase"
+                    ? "Each visitor counts once. Lift and probability compare visitors who bought, using your Shopify orders."
+                    : "Each visitor counts once. Lift and probability compare adds to cart. Connect Shopify to compare purchases instead."}
                 </p>
               </div>
               <table className="w-full">
@@ -245,8 +247,10 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
                   <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-100">
                     <th className="text-left py-3 px-4">Variant</th>
                     <th className="text-right py-3 px-4">Visitors</th>
-                    <th className="text-right py-3 px-4">Converted</th>
+                    <th className="text-right py-3 px-4">Added to cart</th>
+                    <th className="text-right py-3 px-4">Bought</th>
                     <th className="text-right py-3 px-4">CVR</th>
+                    <th className="text-right py-3 px-4">Revenue / visitor</th>
                     <th className="text-right py-3 px-4">Lift</th>
                     <th className="text-right py-3 px-4">Probability</th>
                   </tr>
@@ -261,8 +265,10 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
                         )}
                       </td>
                       <td className="py-3 px-4 text-right text-sm">{v.impressions.toLocaleString("en-US")}</td>
-                      <td className="py-3 px-4 text-right text-sm">{v.conversions.toLocaleString("en-US")}</td>
+                      <td className="py-3 px-4 text-right text-sm">{v.addedToCart.toLocaleString("en-US")}</td>
+                      <td className="py-3 px-4 text-right text-sm">{v.purchasers.toLocaleString("en-US")}</td>
                       <td className="py-3 px-4 text-right text-sm font-medium">{(v.conversionRate * 100).toFixed(2)}%</td>
+                      <td className="py-3 px-4 text-right text-sm">{v.orders > 0 ? v.revenuePerVisitor.toFixed(2) : "—"}</td>
                       <td className="py-3 px-4 text-right text-sm">
                         {v.bayesian ? (
                           <span className={v.bayesian.expectedLift >= 0 ? "text-green-600" : "text-red-500"}>

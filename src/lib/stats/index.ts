@@ -16,7 +16,7 @@ export type {
   AutoPromotionConfig,
 } from './types';
 
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { checkSplit } from './srm';
 import {
@@ -26,6 +26,7 @@ import {
   checkGuardrails,
 } from './bayesian';
 import type {
+  ConversionMetric,
   TestResultSummary,
   VariantResultSummary,
   AutoPromotionConfig,
@@ -33,49 +34,88 @@ import type {
 } from './types';
 
 // ---------------------------------------------------------------------------
-// computeTestResults — counts unique visitors in the DB, runs Bayesian analysis
+// computeTestResults — counts unique visitors in the DB, runs Bayesian analysis.
+// Someone who loads the page ten times is one visitor, and someone who converts
+// three times is one conversion.
 // ---------------------------------------------------------------------------
 
 interface VariantTotals {
   visitors: number;
-  converters: number;
+  addedToCart: number;
+  purchasers: number;
   orders: number;
   revenue: number;
   /** Total spend of each visitor who bought something. */
   revenues: number[];
 }
 
-const NO_TOTALS: VariantTotals = { visitors: 0, converters: 0, orders: 0, revenue: 0, revenues: [] };
+const NO_TOTALS: VariantTotals = { visitors: 0, addedToCart: 0, purchasers: 0, orders: 0, revenue: 0, revenues: [] };
 
 /**
- * Every number is per unique visitor. Someone who loads the page ten times is
- * one visitor, and someone who converts three times is one conversion. A
- * conversion only counts for a visitor who was recorded seeing that variant.
+ * One row per visitor who was shown a variant, with when they first saw it, when
+ * they first added to cart after that, and what they bought while the test ran.
+ * Purchases come from Shopify's orders, matched through the visitor ID in the cart.
  */
+const visitorOutcomes = (testId: string) => Prisma.sql`
+  WITH test AS (
+    SELECT organization_id, COALESCE(ended_at, 'infinity'::timestamp) AS ended_at FROM tests WHERE id = ${testId}::uuid
+  ), exposed AS (
+    -- Views and adds are sent separately, so an add can be recorded seconds "before" its view
+    SELECT variant_id, visitor_id, MIN(created_at) - interval '10 seconds' AS seen_at
+    FROM test_events
+    WHERE test_id = ${testId}::uuid AND event_type = 'IMPRESSION'
+    GROUP BY variant_id, visitor_id
+  )
+  SELECT e.variant_id, e.visitor_id, a.added_at, o.bought_at, COALESCE(o.orders, 0) AS orders, o.revenue
+  FROM exposed e
+  CROSS JOIN test t
+  LEFT JOIN LATERAL (
+    SELECT MIN(occurred_at) AS added_at FROM tracked_events
+    WHERE organization_id = t.organization_id AND visitor_id = e.visitor_id AND type = 'ADD_TO_CART'
+      AND occurred_at BETWEEN e.seen_at AND t.ended_at
+  ) a ON true
+  LEFT JOIN LATERAL (
+    SELECT MIN(placed_at) AS bought_at, COUNT(*) AS orders, SUM(total) AS revenue FROM orders
+    WHERE organization_id = t.organization_id AND visitor_id = e.visitor_id AND cancelled_at IS NULL
+      AND placed_at BETWEEN e.seen_at AND t.ended_at
+  ) o ON true
+`;
+
 async function countVisitors(testId: string): Promise<Map<string, VariantTotals>> {
   const rows = await prisma.$queryRaw<Array<VariantTotals & { variantId: string }>>`
-    WITH exposed AS (
-      SELECT DISTINCT variant_id, visitor_id
-      FROM test_events
-      WHERE test_id = ${testId}::uuid AND event_type = 'IMPRESSION'
-    ), converted AS (
-      SELECT variant_id, visitor_id, SUM(revenue) AS revenue, COUNT(revenue) AS orders
-      FROM test_events
-      WHERE test_id = ${testId}::uuid AND event_type = 'CONVERSION'
-      GROUP BY variant_id, visitor_id
-    )
     SELECT
-      e.variant_id::text AS "variantId",
+      variant_id::text AS "variantId",
       COUNT(*)::int AS "visitors",
-      COUNT(c.visitor_id)::int AS "converters",
-      COALESCE(SUM(c.orders), 0)::int AS "orders",
-      COALESCE(SUM(c.revenue), 0)::float8 AS "revenue",
-      COALESCE(ARRAY_AGG(c.revenue) FILTER (WHERE c.revenue > 0), '{}') AS "revenues"
-    FROM exposed e
-    LEFT JOIN converted c ON c.variant_id = e.variant_id AND c.visitor_id = e.visitor_id
-    GROUP BY e.variant_id
+      COUNT(added_at)::int AS "addedToCart",
+      COUNT(bought_at)::int AS "purchasers",
+      SUM(orders)::int AS "orders",
+      COALESCE(SUM(revenue), 0)::float8 AS "revenue",
+      COALESCE(ARRAY_AGG(revenue::float8) FILTER (WHERE revenue > 0), '{}') AS "revenues"
+    FROM (${visitorOutcomes(testId)}) outcomes
+    GROUP BY variant_id
   `;
   return new Map(rows.map(({ variantId, ...totals }) => [variantId, totals]));
+}
+
+/** New converting visitors per day: each visitor counts once, on the day they first converted. */
+export function dailyConverters(testId: string, metric: ConversionMetric) {
+  const at = metric === 'purchase' ? Prisma.sql`bought_at` : Prisma.sql`added_at`;
+  return prisma.$queryRaw<Array<{ day: string; variantId: string; visitors: number }>>`
+    SELECT to_char(${at}, 'YYYY-MM-DD') AS "day", variant_id::text AS "variantId", COUNT(*)::int AS "visitors"
+    FROM (${visitorOutcomes(testId)}) outcomes
+    WHERE ${at} IS NOT NULL
+    GROUP BY 1, 2
+    ORDER BY 1
+  `;
+}
+
+/** Purchases are the better measure, but only once the store's orders reach us. */
+export async function conversionMetricFor(organizationId: string): Promise<ConversionMetric> {
+  const [connected, order] = await Promise.all([
+    prisma.integration.count({ where: { organizationId, type: 'SHOPIFY', enabled: true } }),
+    prisma.order.findFirst({ where: { organizationId }, select: { id: true } }),
+  ]);
+  return connected > 0 || order ? 'purchase' : 'add_to_cart';
 }
 
 /** Average order value, or undefined when nobody has bought. */
@@ -89,7 +129,8 @@ export async function computeTestResults(testId: string): Promise<TestResultSumm
       guardrailMetrics: true,
     },
   });
-  const totals = await countVisitors(testId);
+  const [totals, conversionMetric] = await Promise.all([countVisitors(testId), conversionMetricFor(test.organizationId)]);
+  const convertersOf = (t: VariantTotals) => (conversionMetric === 'purchase' ? t.purchasers : t.addedToCart);
 
   const controlVariant = test.variants.find((v) => v.isControl);
   if (!controlVariant) throw new Error(`Test ${testId} has no control variant`);
@@ -104,13 +145,16 @@ export async function computeTestResults(testId: string): Promise<TestResultSumm
       variantName: variant.name,
       isControl: variant.isControl,
       impressions: t.visitors,
-      conversions: t.converters,
-      conversionRate: t.visitors > 0 ? t.converters / t.visitors : 0,
+      conversions: convertersOf(t),
+      conversionRate: t.visitors > 0 ? convertersOf(t) / t.visitors : 0,
+      addedToCart: t.addedToCart,
+      purchasers: t.purchasers,
+      orders: t.orders,
       revenue: t.revenue,
       revenuePerVisitor: t.visitors > 0 ? t.revenue / t.visitors : 0,
       aov: t.orders > 0 ? t.revenue / t.orders : 0,
       bayesian: comparable
-        ? calculateBayesianProbability(control.converters, control.visitors, t.converters, t.visitors)
+        ? calculateBayesianProbability(convertersOf(control), control.visitors, convertersOf(t), t.visitors)
         : null,
       revenueBayesian:
         comparable && control.revenues.length > 0 && t.revenues.length > 0
@@ -126,6 +170,7 @@ export async function computeTestResults(testId: string): Promise<TestResultSumm
     testName: test.name,
     status: test.status,
     primaryKpi: test.primaryKpi,
+    conversionMetric,
     variants,
     split: checkSplit(
       test.variants.map((v) => ({ visitors: totals.get(v.id)?.visitors ?? 0, weight: v.trafficWeight })),
@@ -137,7 +182,7 @@ export async function computeTestResults(testId: string): Promise<TestResultSumm
     ),
     timeEstimate: challenger
       ? estimateTimeToSignificance({
-          controlConversions: control.converters,
+          controlConversions: convertersOf(control),
           controlTrials: control.visitors,
           variantConversions: challenger.conversions,
           variantTrials: challenger.impressions,

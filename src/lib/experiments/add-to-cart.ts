@@ -8,8 +8,11 @@
 /** Matches /cart/add, /cart/add.js and locale prefixes such as /en-gb/cart/add. */
 export function isAddToCartForm(form: Element | null): boolean {
   // getAttribute, because a field named "action" would hide form.action.
-  const action = form?.getAttribute('action') ?? '';
-  return /(^|\/)cart\/add(\.js)?\/?([?#]|$)/i.test(action);
+  return isAddToCartUrl(form?.getAttribute('action') ?? '');
+}
+
+export function isAddToCartUrl(url: string): boolean {
+  return /(^|\/)cart\/add(\.js)?\/?([?#]|$)/i.test(url);
 }
 
 const BUTTONS = '[name="add"], [data-add-to-cart], .add-to-cart, .btn-add-to-cart';

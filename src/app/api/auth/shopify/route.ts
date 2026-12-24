@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { canEdit, getMemberFromRequest, unauthorized, viewOnly } from '@/lib/auth/member';
 import { createOAuthState } from '@/lib/auth/oauth-state';
+import { SHOPIFY_SCOPES } from '@/lib/integrations/shopify-client';
 import { parseShopDomain } from '@/lib/integrations/shopify-domain';
-
-const SHOPIFY_SCOPES = ['read_orders', 'read_products', 'read_customers'].join(',');
 
 /**
  * GET /api/auth/shopify?shop=<mystore.myshopify.com>
@@ -27,7 +26,7 @@ export async function GET(request: NextRequest) {
 
   const installUrl = new URL(`https://${shop}/admin/oauth/authorize`);
   installUrl.searchParams.set('client_id', apiKey);
-  installUrl.searchParams.set('scope', SHOPIFY_SCOPES);
+  installUrl.searchParams.set('scope', SHOPIFY_SCOPES.join(','));
   installUrl.searchParams.set('redirect_uri', `${appUrl}/api/auth/shopify/callback`);
   installUrl.searchParams.set('state', state);
 

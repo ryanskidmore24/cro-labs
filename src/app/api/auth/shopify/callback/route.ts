@@ -1,8 +1,12 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { clearOAuthCookie, verifyOAuthState } from '@/lib/auth/oauth-state';
+import { exchangeCode } from '@/lib/integrations/shopify-client';
 import { parseShopDomain } from '@/lib/integrations/shopify-domain';
 import { saveIntegration } from '@/lib/integrations/store';
+import { reconcileOrders } from '@/lib/tracking/reconcile';
+
+export const maxDuration = 60;
 
 function hasValidHmac(params: URLSearchParams, secret: string): boolean {
   const given = Buffer.from(params.get('hmac') ?? '', 'hex');
@@ -36,18 +40,10 @@ export async function GET(request: NextRequest) {
   if (!code) return finish('error=shopify_missing_params');
 
   try {
-    const tokenResponse = await fetch(`https://${shop}/admin/oauth/access_token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: process.env.SHOPIFY_API_KEY, client_secret: secret, code }),
-    });
-    if (!tokenResponse.ok) {
-      console.error('Shopify token exchange failed:', tokenResponse.status);
-      return finish('error=shopify_token_exchange_failed');
-    }
-
-    const token = (await tokenResponse.json()) as { access_token: string; scope: string };
-    await saveIntegration(flow.member.orgId, 'SHOPIFY', { accessToken: token.access_token }, { shop, scope: token.scope });
+    const { tokens, scope } = await exchangeCode(shop, code);
+    await saveIntegration(flow.member.orgId, 'SHOPIFY', tokens, { shop, scope });
+    // Bring in recent orders and ask for new ones. A problem here is saved and shown on the Traffic page.
+    after(() => reconcileOrders(flow.member.orgId));
     return finish(`success=shopify&shop=${encodeURIComponent(shop)}`);
   } catch (err) {
     console.error('Shopify OAuth callback error:', err);

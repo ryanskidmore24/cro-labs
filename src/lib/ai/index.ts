@@ -98,7 +98,6 @@ import {
   type GA4Client,
   type SearchConsoleClient,
   type ClarityClient,
-  type ShopifyClient,
 } from "@/lib/integrations";
 
 import { generateTestVariant } from "./claude-client";
@@ -293,31 +292,8 @@ export class CROEngine {
       averageOrderValue: 50, // Default; ideally computed from order data
     };
 
-    // Try to compute real AOV from Shopify data
-    if (shopifyIntegration) {
-      try {
-        const shopifyClient = (await getIntegrationClient(
-          IntegrationType.SHOPIFY,
-          storeId
-        )) as ShopifyClient;
-
-        const dateRange = this.defaultDateRange();
-        const orders = await shopifyClient.getOrders({
-          startDate: dateRange.startDate,
-          endDate: dateRange.endDate,
-        });
-
-        if (orders.length > 0) {
-          const totalRevenue = orders.reduce(
-            (sum, o) => sum + parseFloat(String(o.totalPrice ?? 0)),
-            0
-          );
-          brandContext.averageOrderValue = totalRevenue / orders.length;
-        }
-      } catch {
-        // Use default AOV
-      }
-    }
+    const { orders, revenue } = await this.orderTotals(storeId, this.defaultDateRange());
+    if (orders > 0) brandContext.averageOrderValue = revenue / orders;
 
     // The store address is customer data, so fetch it with the same checks as the page proxy
     const { html: pageHtml } = await fetchPublicPage(brandContext.storeUrl);
@@ -335,6 +311,19 @@ export class CROEngine {
       startDate: start.toISOString().split("T")[0],
       endDate: end.toISOString().split("T")[0],
     };
+  }
+
+  private async orderTotals(organizationId: string, { startDate, endDate }: DateRange) {
+    const { _count, _sum } = await prisma.order.aggregate({
+      where: {
+        organizationId,
+        cancelledAt: null,
+        placedAt: { gte: new Date(startDate), lt: new Date(new Date(endDate).getTime() + 86_400_000) },
+      },
+      _count: true,
+      _sum: { total: true },
+    });
+    return { orders: _count, revenue: Number(_sum.total ?? 0) };
   }
 
   private async buildStoreMetrics(
@@ -387,39 +376,11 @@ export class CROEngine {
         }
       }
 
-      // Try to get order data from Shopify
-      const hasShopify = store.integrations.some(
-        (i) => i.type === IntegrationType.SHOPIFY
-      );
-      if (hasShopify) {
-        try {
-          const shopifyClient = (await getIntegrationClient(
-            IntegrationType.SHOPIFY,
-            storeId
-          )) as ShopifyClient;
-
-          const orders = await shopifyClient.getOrders({
-            startDate: dateRange.startDate,
-            endDate: dateRange.endDate,
-          });
-
-          defaults.totalOrders = orders.length;
-          defaults.totalRevenue = orders.reduce(
-            (sum, o) => sum + parseFloat(String(o.totalPrice ?? 0)),
-            0
-          );
-          defaults.averageOrderValue =
-            defaults.totalOrders > 0
-              ? defaults.totalRevenue / defaults.totalOrders
-              : 0;
-          defaults.conversionRate =
-            defaults.totalSessions > 0
-              ? defaults.totalOrders / defaults.totalSessions
-              : 0;
-        } catch {
-          // Skip Shopify metrics
-        }
-      }
+      const { orders, revenue } = await this.orderTotals(storeId, dateRange);
+      defaults.totalOrders = orders;
+      defaults.totalRevenue = revenue;
+      defaults.averageOrderValue = orders > 0 ? revenue / orders : 0;
+      defaults.conversionRate = defaults.totalSessions > 0 ? orders / defaults.totalSessions : 0;
     } catch {
       // Return defaults if anything fails
     }

@@ -12,6 +12,8 @@ import * as integrations from '@/app/api/integrations/route';
 import * as tests from '@/app/api/tests/route';
 import { createAccount, request, resetDatabase, type Account } from '../helpers';
 
+// Work that runs after the reply needs a real server. test/api/tracking.test.ts covers it.
+vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), after: () => {} }));
 vi.mock('@/lib/integrations/google-auth', async (original) => ({
   ...(await original<typeof import('@/lib/integrations/google-auth')>()),
   exchangeGoogleCode: async () => ({
