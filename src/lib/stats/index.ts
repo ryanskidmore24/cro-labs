@@ -153,7 +153,8 @@ export async function computeTestResults(testId: string): Promise<TestResultSumm
       revenue: t.revenue,
       revenuePerVisitor: t.visitors > 0 ? t.revenue / t.visitors : 0,
       aov: t.orders > 0 ? t.revenue / t.orders : 0,
-      bayesian: comparable
+      // With no conversions at all, the numbers would only reflect our starting assumption
+      bayesian: comparable && convertersOf(control) + convertersOf(t) > 0
         ? calculateBayesianProbability(convertersOf(control), control.visitors, convertersOf(t), t.visitors)
         : null,
       revenueBayesian:

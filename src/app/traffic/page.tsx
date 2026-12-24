@@ -194,6 +194,7 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
                 ))}
               </tbody>
             </table>
+            {days > 30 && <p className="p-4 text-xs text-gray-500">Orders placed more than 30 days before you connected Shopify are not included.</p>}
             {orders.length === 50 && <p className="p-4 text-xs text-gray-500">Showing the latest 50 orders. The totals above include all of them.</p>}
           </div>
         )}

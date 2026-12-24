@@ -66,7 +66,7 @@ export function trafficReport(organizationId: string, view: View, since: Date): 
       SUM(amount)::float8 AS "revenue"
     FROM facts s
     GROUP BY 1
-    ORDER BY "revenue" DESC, "sessions" DESC
+    ORDER BY (${KEYS[view]}) IS NULL, "revenue" DESC, "sessions" DESC
     LIMIT 200
   `;
 }
