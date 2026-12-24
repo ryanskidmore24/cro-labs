@@ -46,6 +46,16 @@ const load = (cookie?: string, target = url) =>
 const enter = (password: string, as: Account | undefined = alice) =>
   unlock.POST(request('/api/proxy/unlock', { as, json: { url, password } }));
 
+describe('the page to edit', () => {
+  it('loads the editing script from the public address when the app runs behind a proxy', async () => {
+    const cookie = (await enter('open sesame')).headers.get('set-cookie')!.split(';')[0];
+    const req = request(`/api/proxy?url=${encodeURIComponent(url)}`, { as: alice, cookie });
+    req.headers.set('x-forwarded-host', 'app.example.com');
+    req.headers.set('x-forwarded-proto', 'https');
+    expect(await (await proxy.GET(req)).text()).toContain('<script src="https://app.example.com/editor-frame.js"');
+  });
+});
+
 describe('a store with a password page', () => {
   it('asks for the password instead of showing the password page as the page to edit', async () => {
     const res = await load();
