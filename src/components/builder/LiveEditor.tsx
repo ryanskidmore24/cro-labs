@@ -47,7 +47,7 @@ export default function LiveEditor({ targetUrl, device, changes, onAddChange }: 
   }
 
   return (
-    <div className="flex flex-1 min-h-0">
+    <div className="flex flex-1 min-w-0 min-h-0">
       {/* Component library sidebar (togglable) */}
       {showComponents && (
         <div className="w-72 border-r border-gray-200 bg-white overflow-hidden flex flex-col">

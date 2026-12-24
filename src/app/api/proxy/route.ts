@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { canEdit, getMemberFromRequest, unauthorized } from '@/lib/auth/member';
 import { DomChangesSchema } from '@/lib/experiments/dom-change-schema';
 import type { DomChange } from '@/lib/experiments/dom-changes';
+import { requestOrigin } from '@/lib/net/request-origin';
 import { fetchPublicPage, UnsafeUrlError } from '@/lib/net/safe-fetch';
 import { readStoreAccess } from '@/lib/net/store-access';
 
@@ -66,7 +67,7 @@ async function servePage(req: NextRequest, target: string | null, mode: Mode, ch
   const html = absolutizeUrls(page.html, page.url);
   if (mode === 'raw') return new NextResponse(html, { headers: PAGE_HEADERS });
 
-  const script = new URL('/editor-frame.js', req.nextUrl.origin).href;
+  const script = new URL('/editor-frame.js', requestOrigin(req)).href;
   const injected =
     (changes ? `<script type="application/json" id="cro-initial-changes">${escapeForScript(changes)}</script>` : '') +
     `<script src="${script}" data-mode="${mode}"></script>`;

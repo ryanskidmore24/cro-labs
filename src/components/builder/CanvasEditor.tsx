@@ -75,7 +75,7 @@ export default function CanvasEditor({ targetUrl, device, changes, onAddChange }
   }
 
   return (
-    <div className="flex flex-1 min-h-0">
+    <div className="flex flex-1 min-w-0 min-h-0">
       <div className="w-72 border-r border-gray-200 bg-white flex flex-col overflow-hidden">
         <div className="flex border-b border-gray-200">
           {(['sections', 'components'] as const).map((id) => (
