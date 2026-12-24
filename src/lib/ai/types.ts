@@ -551,7 +551,10 @@ export interface FullAnalysisResult {
   /** Gemini behavior insights */
   behaviorInsights?: BehaviorInsights;
   /** Unified cross-platform insights */
-  unifiedInsights: UnifiedInsights;
+  /** Null when the cross-platform step failed; the other results still stand. */
+  unifiedInsights: UnifiedInsights | null;
+  /** Parts of the analysis that could not run, in words for the person who asked for it. */
+  warnings: string[];
   /** Detected friction signals */
   frictionSignals: FrictionSignalDetected[];
   /** Claude-generated hypotheses */

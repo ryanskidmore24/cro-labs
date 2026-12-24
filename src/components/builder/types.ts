@@ -2,40 +2,12 @@
 // Visual Builder — shared types
 // ============================================================
 
-/** The action that was applied to a DOM node. */
-export type DOMChangeAction =
-  | 'modify'   // change text / attribute
-  | 'restyle'  // change inline style(s)
-  | 'hide'     // display:none
-  | 'show'     // undo hide
-  | 'move'     // reposition within or across parents
-  | 'insert'   // add a new element
-  | 'delete';  // remove element from DOM
+import type { DomChange } from '@/lib/experiments/dom-changes';
 
-/** A single recorded mutation — the universal format used by both editor
- *  modes AND the client-side snippet that replays them on the live store. */
-export interface DOMChange {
-  id: string;
-  /** CSS selector that uniquely identifies the target element. */
-  selector: string;
-  action: DOMChangeAction;
-  /** Dot-path property that was changed (e.g. "textContent", "style.color",
-   *  "src"). Omitted for insert / delete / hide / show. */
-  property?: string;
-  oldValue?: string;
-  newValue?: string;
-  /** For `move`: CSS selector of the new parent + child index.
-   *  For `insert`: position relative to selector ('before' | 'after' | 'prepend' | 'append'). */
-  position?: {
-    parentSelector?: string;
-    index?: number;
-    placement?: 'before' | 'after' | 'prepend' | 'append';
-  };
-  /** Raw HTML to insert (for `insert` action). */
-  html?: string;
-  /** ISO timestamp of when the change was made in the editor. */
-  timestamp: string;
-}
+export type { DomChange };
+
+/** Every change made in the builder gets an id, so undo can tell changes apart. */
+export type BuilderChange = DomChange & { id: string };
 
 // ---- Editor chrome --------------------------------------------------
 
@@ -56,32 +28,25 @@ export interface ElementSelection {
   selector: string;
   /** Tag name, e.g. "DIV", "IMG". */
   tagName: string;
-  /** Current inner text (truncated). */
+  /** Current inner text. */
   textContent?: string;
+  /** Editing the text of an element with child elements would delete them. */
+  hasChildElements: boolean;
   /** Current computed / inline styles the panel cares about. */
   styles: Record<string, string>;
   /** Current HTML attributes. */
   attributes: Record<string, string>;
-  /** Outer HTML snapshot (for undo). */
-  outerHTML: string;
 }
 
 // ---- Canvas section blocks ------------------------------------------
 
 export interface SectionBlock {
-  id: string;
-  /** Human-readable label, e.g. "Hero", "Product Grid". */
+  /** Human-readable label, e.g. "Header", "Section .hero". */
   label: string;
-  /** The original CSS selector for this section in the source HTML. */
+  /** Finds this section on the page with all changes so far applied. */
   selector: string;
-  /** Serialised outer HTML of the section. */
-  html: string;
-  /** Order index (used for drag-and-drop reorder). */
-  order: number;
   /** Whether this was inserted from the component library. */
-  isCustomComponent?: boolean;
-  /** Template id if from library. */
-  templateId?: string;
+  isCustomComponent: boolean;
 }
 
 // ---- Component library ----------------------------------------------
@@ -119,26 +84,3 @@ export interface ComponentTemplate {
   configurableProps: ComponentProp[];
 }
 
-// ---- Builder-level state --------------------------------------------
-
-export interface BuilderState {
-  mode: EditorMode;
-  device: DevicePreview;
-  changes: DOMChange[];
-  undoStack: DOMChange[][];
-  redoStack: DOMChange[][];
-  selectedElement: ElementSelection | null;
-  isSaving: boolean;
-  isDirty: boolean;
-}
-
-// ---- Props for top-level component ----------------------------------
-
-export interface VisualBuilderProps {
-  testId: string;
-  targetUrl: string;
-  existingVariant?: {
-    id: string;
-    changes: DOMChange[];
-  };
-}

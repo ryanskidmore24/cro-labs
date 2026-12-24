@@ -1,80 +1,39 @@
-import { NextRequest, NextResponse } from "next/server";
-import { exchangeGoogleCode } from "@/lib/integrations/google-auth";
-import { prisma } from "@/lib/prisma";
-import { IntegrationType } from "@prisma/client";
+import { NextRequest, NextResponse } from 'next/server';
+import type { IntegrationType } from '@prisma/client';
+import { clearOAuthCookie, verifyOAuthState } from '@/lib/auth/oauth-state';
+import { exchangeGoogleCode } from '@/lib/integrations/google-auth';
+import { saveIntegration } from '@/lib/integrations/store';
 
 /**
- * GET /api/auth/google/callback?code=<code>&state=<state>
+ * GET /api/auth/google/callback?code=…&state=…
  *
- * Handles the Google OAuth callback for analytics integrations.
- * State now carries { orgId, scope } instead of userId.
+ * Stores the Google tokens for the account that started the flow.
  */
 export async function GET(request: NextRequest) {
-  const { searchParams } = request.nextUrl;
-  const code = searchParams.get("code");
-  const stateRaw = searchParams.get("state");
-  const error = searchParams.get("error");
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+  const finish = (query: string) =>
+    clearOAuthCookie('google', NextResponse.redirect(`${appUrl}/integrations?${query}`));
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const params = request.nextUrl.searchParams;
+  const error = params.get('error');
+  if (error) return finish(`error=${encodeURIComponent(error)}`);
 
-  if (error) {
-    return NextResponse.redirect(`${appUrl}/integrations?error=${encodeURIComponent(error)}`);
-  }
+  const flow = await verifyOAuthState('google', request);
+  if (!flow) return finish('error=invalid_state');
 
-  if (!code || !stateRaw) {
-    return NextResponse.redirect(`${appUrl}/integrations?error=missing_code_or_state`);
-  }
-
-  let state: { orgId: string; scope: string };
-  try {
-    state = JSON.parse(stateRaw);
-  } catch {
-    return NextResponse.redirect(`${appUrl}/integrations?error=invalid_state`);
-  }
+  const code = params.get('code');
+  if (!code) return finish('error=missing_code_or_state');
 
   try {
     const tokens = await exchangeGoogleCode(code);
+    const types: IntegrationType[] = [];
+    if (tokens.scope.includes('analytics.readonly')) types.push('GA4');
+    if (tokens.scope.includes('webmasters.readonly')) types.push('SEARCH_CONSOLE');
 
-    const grantedScopes = tokens.scope.split(" ");
-    const integrationTypes: IntegrationType[] = [];
-
-    if (grantedScopes.some((s) => s.includes("analytics.readonly"))) {
-      integrationTypes.push(IntegrationType.GA4);
-    }
-    if (grantedScopes.some((s) => s.includes("webmasters.readonly"))) {
-      integrationTypes.push(IntegrationType.SEARCH_CONSOLE);
-    }
-
-    for (const type of integrationTypes) {
-      const existing = await prisma.integration.findFirst({
-        where: { organizationId: state.orgId, type },
-        select: { id: true },
-      });
-
-      await prisma.integration.upsert({
-        where: { id: existing?.id ?? "00000000-0000-0000-0000-000000000000" },
-        update: {
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
-          expiresAt: tokens.expiresAt,
-          enabled: true,
-        },
-        create: {
-          organizationId: state.orgId,
-          type,
-          accessToken: tokens.accessToken,
-          refreshToken: tokens.refreshToken,
-          expiresAt: tokens.expiresAt,
-          enabled: true,
-        },
-      });
-    }
-
-    return NextResponse.redirect(
-      `${appUrl}/integrations?success=google&types=${integrationTypes.join(",")}`,
-    );
+    for (const type of types) await saveIntegration(flow.member.orgId, type, tokens);
+    return finish(`success=google&types=${types.join(',')}`);
   } catch (err) {
-    console.error("Google OAuth callback error:", err);
-    return NextResponse.redirect(`${appUrl}/integrations?error=token_exchange_failed`);
+    console.error('Google OAuth callback error:', err);
+    return finish('error=token_exchange_failed');
   }
 }

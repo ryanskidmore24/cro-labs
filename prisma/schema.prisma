@@ -42,6 +42,7 @@ enum TestStatus {
   DRAFT
   QUEUED
   RUNNING
+  PAUSED
   COMPLETED
   SHIPPED
   ARCHIVED
@@ -206,7 +207,9 @@ model Integration {
   id             String          @id @default(uuid()) @db.Uuid
   organizationId String          @map("organization_id") @db.Uuid
   type           IntegrationType
+  /// Encrypted with src/lib/crypto/secrets.ts. Never store a plain token here.
   accessToken    String          @map("access_token")
+  /// Encrypted, same as accessToken.
   refreshToken   String?         @map("refresh_token")
   expiresAt      DateTime?       @map("expires_at")
   metadata       Json?
@@ -216,7 +219,7 @@ model Integration {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  @@index([organizationId])
+  @@unique([organizationId, type])
   @@index([type])
   @@map("integrations")
 }
@@ -282,7 +285,9 @@ model TestResult {
   id                   String   @id @default(uuid()) @db.Uuid
   testId               String   @map("test_id") @db.Uuid
   variantId            String   @map("variant_id") @db.Uuid
+  /// Unique visitors who saw this variant (not page loads).
   impressions          Int      @default(0)
+  /// Unique visitors who converted at least once (not conversion events).
   conversions          Int      @default(0)
   revenue              Float    @default(0)
   aov                  Float    @default(0)
@@ -297,7 +302,7 @@ model TestResult {
   test    Test    @relation(fields: [testId], references: [id], onDelete: Cascade)
   variant Variant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
-  @@index([testId])
+  @@unique([testId, variantId])
   @@index([variantId])
   @@index([computedAt])
   @@map("test_results")
@@ -367,7 +372,7 @@ model TestEvent {
   test    Test    @relation(fields: [testId], references: [id], onDelete: Cascade)
   variant Variant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
-  @@index([testId])
+  @@index([testId, eventType, variantId, visitorId])
   @@index([variantId])
   @@index([visitorId])
   @@index([sessionId])

@@ -152,8 +152,14 @@ const DashboardMetricsSchema = z.object({
 
 const CLARITY_API_BASE = "https://www.clarity.ms/api/v1";
 
-interface ClarityRequestOptions {
+/** Each customer's own project and key. There is no shared server key. */
+export interface ClarityProject {
   projectId: string;
+  apiKey: string;
+}
+
+interface ClarityRequestOptions {
+  project: ClarityProject;
   path: string;
   params?: Record<string, string>;
   body?: unknown;
@@ -164,13 +170,9 @@ async function clarityRequest<T>(
   options: ClarityRequestOptions,
   schema: z.ZodType<T>
 ): Promise<T> {
-  const apiKey = process.env.CLARITY_API_KEY;
-  if (!apiKey) {
-    throw new Error("CLARITY_API_KEY environment variable is not set");
-  }
-
+  const { projectId, apiKey } = options.project;
   const url = new URL(
-    `${CLARITY_API_BASE}/projects/${options.projectId}${options.path}`
+    `${CLARITY_API_BASE}/projects/${projectId}${options.path}`
   );
 
   if (options.params) {
@@ -206,13 +208,13 @@ async function clarityRequest<T>(
  * Retrieve click heatmap and scroll depth data for a specific page.
  */
 export async function getHeatmapData(
-  projectId: string,
+  project: ClarityProject,
   pageUrl: string,
   dateRange: DateRange
 ): Promise<HeatmapData> {
   return clarityRequest(
     {
-      projectId,
+      project,
       path: "/heatmaps",
       params: {
         url: pageUrl,
@@ -228,7 +230,7 @@ export async function getHeatmapData(
  * List session recordings matching optional filters.
  */
 export async function getSessionRecordings(
-  projectId: string,
+  project: ClarityProject,
   filters?: SessionRecordingFilter
 ): Promise<{ recordings: SessionRecording[]; totalCount: number }> {
   const params: Record<string, string> = {};
@@ -247,7 +249,7 @@ export async function getSessionRecordings(
     params.maxDuration = String(filters.maxDuration);
 
   return clarityRequest(
-    { projectId, path: "/recordings", params },
+    { project, path: "/recordings", params },
     SessionRecordingsResponseSchema
   );
 }
@@ -256,12 +258,12 @@ export async function getSessionRecordings(
  * Fetch Clarity's auto-detected smart events (rage clicks, dead clicks, etc.)
  */
 export async function getSmartEvents(
-  projectId: string,
+  project: ClarityProject,
   dateRange: DateRange
 ): Promise<SmartEvent[]> {
   const result = await clarityRequest(
     {
-      projectId,
+      project,
       path: "/smart-events",
       params: {
         startDate: dateRange.startDate,
@@ -278,12 +280,12 @@ export async function getSmartEvents(
  * Overview dashboard metrics for a project.
  */
 export async function getDashboardMetrics(
-  projectId: string,
+  project: ClarityProject,
   dateRange: DateRange
 ): Promise<DashboardMetrics> {
   return clarityRequest(
     {
-      projectId,
+      project,
       path: "/dashboard",
       params: {
         startDate: dateRange.startDate,

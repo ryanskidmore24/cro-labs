@@ -1,15 +1,33 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { CROEngine } from "@/lib/ai";
+import { canEdit, getMemberFromRequest, unauthorized, viewOnly } from "@/lib/auth/member";
 
-export async function POST() {
+/** POST /api/ai/analyze: analyze the signed-in account's own connected data. */
+export async function POST(req: NextRequest) {
+  const member = await getMemberFromRequest(req);
+  if (!member) return unauthorized();
+  if (!canEdit(member)) return viewOnly();
+
+  const sources = await prisma.integration.count({
+    where: {
+      organizationId: member.orgId,
+      enabled: true,
+      type: { in: ["GA4", "SEARCH_CONSOLE", "CLARITY"] },
+    },
+  });
+  if (sources === 0) {
+    return NextResponse.json(
+      { error: "Connect Google Analytics, Search Console or Clarity first. There is no data to analyze yet." },
+      { status: 409 },
+    );
+  }
+
   try {
-    const engine = new CROEngine();
-    // TODO: get storeId from session context
-    const storeId = "default";
-    const results = await engine.runFullAnalysis(storeId);
-    return NextResponse.json({ success: true, ...results });
-  } catch (e: any) {
-    console.error("Analysis failed:", e);
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    const { frictionSignals, warnings } = await new CROEngine().runFullAnalysis(member.orgId);
+    return NextResponse.json({ signalCount: frictionSignals.length, warnings });
+  } catch (err) {
+    console.error("Analysis failed:", err);
+    return NextResponse.json({ error: "The analysis failed. Please try again." }, { status: 500 });
   }
 }

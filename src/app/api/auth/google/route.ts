@@ -1,39 +1,29 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getGoogleAuthUrl, type GoogleScopeKey } from "@/lib/integrations/google-auth";
-import { getSessionFromRequest } from "@/lib/auth/session";
+import { NextRequest, NextResponse } from 'next/server';
+import { getGoogleAuthUrl, type GoogleScopeKey } from '@/lib/integrations/google-auth';
+import { canEdit, getMemberFromRequest, unauthorized, viewOnly } from '@/lib/auth/member';
+import { createOAuthState } from '@/lib/auth/oauth-state';
+
+const SCOPES: Record<string, GoogleScopeKey[]> = {
+  ga4: ['GA4'],
+  'search-console': ['SEARCH_CONSOLE'],
+  both: ['GA4', 'SEARCH_CONSOLE'],
+};
 
 /**
  * GET /api/auth/google?scope=ga4|search-console|both
  *
- * Redirects to Google's OAuth consent screen. orgId is taken from the
- * authenticated session rather than a query parameter.
+ * Redirects to Google's consent screen for the signed-in account.
  */
 export async function GET(request: NextRequest) {
-  const session = await getSessionFromRequest(request);
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const member = await getMemberFromRequest(request);
+  if (!member) return unauthorized();
+  if (!canEdit(member)) return viewOnly();
 
-  const { searchParams } = request.nextUrl;
-  const scope = searchParams.get("scope") ?? "both";
+  const scopeKeys = SCOPES[request.nextUrl.searchParams.get('scope') ?? 'both'];
+  if (!scopeKeys) return NextResponse.json({ error: 'Invalid scope.' }, { status: 400 });
 
-  let scopeKeys: GoogleScopeKey[];
-  switch (scope) {
-    case "ga4":
-      scopeKeys = ["GA4"];
-      break;
-    case "search-console":
-      scopeKeys = ["SEARCH_CONSOLE"];
-      break;
-    case "both":
-      scopeKeys = ["GA4", "SEARCH_CONSOLE"];
-      break;
-    default:
-      return NextResponse.json({ error: "Invalid scope." }, { status: 400 });
-  }
-
-  const state = JSON.stringify({ orgId: session.orgId, scope });
-  const authUrl = getGoogleAuthUrl(scopeKeys, state);
-
-  return NextResponse.redirect(authUrl);
+  const { state, setCookie } = await createOAuthState('google', member);
+  const res = NextResponse.redirect(getGoogleAuthUrl(scopeKeys, state));
+  setCookie(res);
+  return res;
 }

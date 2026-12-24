@@ -16,6 +16,8 @@ function InviteForm() {
   const [error, setError] = useState("");
   const [needsAccount, setNeedsAccount] = useState<boolean | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
+  const [signInRequired, setSignInRequired] = useState(false);
+  const loginUrl = `/login?redirect=${encodeURIComponent(`/invite?token=${token}`)}`;
 
   useEffect(() => {
     if (!token) return;
@@ -40,7 +42,11 @@ function InviteForm() {
         body: JSON.stringify({ token, name: needsAccount ? name : undefined, password: needsAccount ? password : undefined }),
       });
       const data = await res.json();
-      if (!res.ok) { setError(data.error || "Failed to accept invite."); return; }
+      if (!res.ok) {
+        setSignInRequired(Boolean(data.signInRequired));
+        setError(data.error || "Failed to accept invite.");
+        return;
+      }
       router.push("/dashboard");
       router.refresh();
     } catch {
@@ -69,7 +75,9 @@ function InviteForm() {
           ) : error ? (
             <div>
               <p className="text-sm text-red-600 mb-4">{error}</p>
-              <Link href="/login" className="text-sm text-blue-600 hover:underline">Go to login</Link>
+              <Link href={signInRequired ? loginUrl : "/login"} className="text-sm text-blue-600 hover:underline">
+                {signInRequired ? "Sign in to accept" : "Go to login"}
+              </Link>
             </div>
           ) : needsAccount === null ? (
             <p className="text-sm text-gray-500 text-center">Loading…</p>

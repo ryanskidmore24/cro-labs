@@ -1,14 +1,23 @@
 import Link from "next/link";
 import { FlaskConical, CheckCircle2, ArrowRight } from "lucide-react";
 import NavBar from "@/components/shared/NavBar";
+import { PLANS, SELF_SERVE_PLANS } from "@/lib/billing/plans";
+import { CONTACT_EMAIL } from "@/lib/site";
 
-const PLANS = [
-  { name: "Free", price: 0, description: "Perfect for getting started", visitors: "Up to 5,000 monthly visitors", features: ["1 active test", "1 team seat", "Snippet tracking", "Basic A/B testing", "Community support"], cta: "Get started free", trial: null, href: "/signup" },
-  { name: "Starter", price: 29, description: "For small stores finding their footing", visitors: "Up to 20,000 monthly visitors", features: ["Everything in Free", "3 active tests", "20 AI analyses/mo", "Email support"], cta: "Start free trial", trial: "14-day free trial. Cancel any time.", href: "/signup" },
-  { name: "Pro", price: 79, description: "For growing ecommerce stores", visitors: "Up to 100,000 monthly visitors", features: ["Everything in Starter", "10 active tests", "3 team seats", "AI hypothesis generation", "GA4 + Search Console", "Microsoft Clarity", "Shopify integration", "Priority support"], cta: "Start free trial", trial: "14-day free trial. Cancel any time.", href: "/signup", highlight: true },
-  { name: "Team", price: 199, description: "For serious CRO teams", visitors: "Up to 500,000 monthly visitors", features: ["Everything in Pro", "Unlimited tests", "10 team seats", "Full AI suite (Claude + Gemini)", "Cross-platform analysis", "Custom integrations", "Advanced guardrails", "Dedicated support"], cta: "Start free trial", trial: "14-day free trial. Cancel any time.", href: "/signup" },
-  { name: "Enterprise", price: null, description: "For large organizations", visitors: "Unlimited monthly visitors", features: ["Everything in Team", "Unlimited seats", "Custom SLA", "SSO / SAML", "Dedicated success manager", "On-premise option", "Custom contracts"], cta: "Contact us", trial: null, href: "mailto:hello@conversionpath.com" },
-];
+const PLAN_KEYS = [...SELF_SERVE_PLANS, ...(CONTACT_EMAIL ? (["ENTERPRISE"] as const) : [])];
+
+const CARDS = PLAN_KEYS.map((key) => {
+  const plan = PLANS[key];
+  return {
+    ...plan,
+    visitors: plan.monthlyVisitors
+      ? `Up to ${plan.monthlyVisitors.toLocaleString("en-US")} monthly visitors`
+      : "Unlimited monthly visitors",
+    cta: plan.price === null ? "Contact us" : plan.price === 0 ? "Get started free" : `Choose ${plan.name}`,
+    href: plan.price === null ? `mailto:${CONTACT_EMAIL}` : "/signup",
+    highlight: key === "PRO",
+  };
+});
 
 export default function PricingPage() {
   return (
@@ -19,8 +28,8 @@ export default function PricingPage() {
         <p className="text-lg text-gray-500">Start free. Upgrade when you need more power.</p>
       </section>
       <section className="max-w-6xl mx-auto px-6 pb-24">
-        <div className="grid md:grid-cols-5 gap-5">
-          {PLANS.map((plan) => (
+        <div className="grid md:grid-flow-col md:auto-cols-fr gap-5">
+          {CARDS.map((plan) => (
             <div key={plan.name} className={`relative bg-white rounded-2xl border p-6 flex flex-col ${plan.highlight ? "border-blue-500 shadow-xl shadow-blue-100" : "border-gray-200"}`}>
               {plan.highlight && (
                 <div className="absolute -top-3.5 left-1/2 -translate-x-1/2">
@@ -49,7 +58,6 @@ export default function PricingPage() {
                 <Link href={plan.href} className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-colors ${plan.highlight ? "bg-blue-600 text-white hover:bg-blue-700" : "border border-gray-200 text-gray-700 hover:bg-gray-50"}`}>
                   {plan.cta} {plan.price !== null && <ArrowRight size={14} />}
                 </Link>
-                {plan.trial && <p className="text-center text-xs text-gray-400 mt-2">{plan.trial}</p>}
               </div>
             </div>
           ))}
@@ -61,10 +69,10 @@ export default function PricingPage() {
           <div className="space-y-6">
             {[
               { q: "Can I switch plans later?", a: "Yes. You can upgrade or downgrade at any time. Upgrades take effect immediately; downgrades at the end of your billing period." },
-              { q: "What happens to my data if I downgrade?", a: "Your data is always safe. If you exceed the free plan limits, you won't lose tests — you just won't be able to create new ones until you upgrade or archive existing ones." },
-              { q: "Do you offer a trial?", a: "Yes — sign up for free and use the Free plan indefinitely. Paid plans include a 14-day trial when you first upgrade." },
-              { q: "Is the snippet GDPR compliant?", a: "The snippet uses first-party cookies only and doesn't send data to third parties. You control all data stored in your Conversion Path account." },
-              { q: "Does it work on Shopify?", a: "Yes. Paste the snippet in your theme.liquid file and it works across all Shopify storefronts. Shopify Plus and custom themes are fully supported." },
+              { q: "What happens to my data if I downgrade?", a: "Your data is always safe. You keep all your tests and results. You just can't launch another test while you are at your plan's limit." },
+              { q: "Can I try it first?", a: "Yes. The Free plan has no time limit and doesn't need a card." },
+              { q: "What does the snippet store about visitors?", a: "A random visitor ID in a first-party cookie, and which test version that visitor saw. It sends this to Conversion Path only. Check whether your store needs cookie consent for it." },
+              { q: "Does it work on Shopify?", a: "Yes. Paste the snippet into your theme.liquid file and it runs on every page of your storefront. Shopify's checkout pages are not included." },
             ].map((faq) => (
               <div key={faq.q} className="bg-white rounded-xl border border-gray-100 p-5">
                 <p className="font-medium text-gray-900 mb-2">{faq.q}</p>
@@ -79,7 +87,9 @@ export default function PricingPage() {
           <div className="flex items-center gap-2 text-gray-600"><FlaskConical size={16} /><span className="text-sm font-medium">Conversion Path</span></div>
           <div className="flex gap-6 text-sm text-gray-400">
             <Link href="/" className="hover:text-gray-600 transition-colors">Home</Link>
-            <a href="mailto:hello@conversionpath.com" className="hover:text-gray-600 transition-colors">Contact</a>
+            {CONTACT_EMAIL && (
+              <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-gray-600 transition-colors">Contact</a>
+            )}
             <Link href="/login" className="hover:text-gray-600 transition-colors">Sign in</Link>
           </div>
         </div>

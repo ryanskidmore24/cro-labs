@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionFromRequest } from "@/lib/auth/session";
+import { getMemberFromRequest } from "@/lib/auth/member";
 import { naturalLanguageQuery } from "@/lib/ai/claude-client";
 
 export async function POST(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
@@ -18,8 +18,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ answer: result.answer, suggestedFollowUps: result.suggestedFollowUps });
-  } catch (e: any) {
+  } catch (e) {
     console.error("Query failed:", e);
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return NextResponse.json({ error: "That question could not be answered. Please try again." }, { status: 500 });
   }
 }

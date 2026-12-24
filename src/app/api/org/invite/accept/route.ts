@@ -21,13 +21,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invite link is invalid or has expired.' }, { status: 400 });
   }
 
-  // Check if the session user already exists
   const session = await getSessionFromRequest(req);
   let userId: string;
 
   const existingUser = await prisma.user.findUnique({ where: { email: invite.email } });
 
   if (existingUser) {
+    // The link alone is not enough to sign in as someone who already has an account.
+    if (session?.userId !== existingUser.id) {
+      return NextResponse.json(
+        { error: `Sign in as ${invite.email} to accept this invite.`, signInRequired: true },
+        { status: 401 },
+      );
+    }
     userId = existingUser.id;
   } else {
     // Create account for new user
@@ -41,16 +47,12 @@ export async function POST(req: NextRequest) {
     userId = newUser.id;
   }
 
-  // Check not already a member
-  const already = await prisma.organizationMember.findUnique({
+  // Someone who is already a member keeps their current role
+  const membership = await prisma.organizationMember.upsert({
     where: { organizationId_userId: { organizationId: invite.organizationId, userId } },
+    update: {},
+    create: { organizationId: invite.organizationId, userId, role: invite.role },
   });
-
-  if (!already) {
-    await prisma.organizationMember.create({
-      data: { organizationId: invite.organizationId, userId, role: invite.role },
-    });
-  }
 
   // Delete the invite
   await prisma.orgInvite.delete({ where: { token } });
@@ -60,7 +62,7 @@ export async function POST(req: NextRequest) {
     userId,
     orgId: invite.organizationId,
     email: invite.email,
-    orgRole: invite.role,
+    orgRole: membership.role,
   });
 
   const response = NextResponse.json({ ok: true });

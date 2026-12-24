@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSessionFromRequest } from '@/lib/auth/session';
+import { getMemberFromRequest } from '@/lib/auth/member';
 import { prisma } from '@/lib/prisma';
 import { generateSlug } from '@/lib/auth/tokens';
 
@@ -9,7 +9,7 @@ const PatchSchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const org = await prisma.organization.findUnique({
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   if (session.orgRole !== 'OWNER' && session.orgRole !== 'ADMIN') {

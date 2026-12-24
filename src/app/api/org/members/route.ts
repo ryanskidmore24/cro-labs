@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSessionFromRequest } from '@/lib/auth/session';
+import { getMemberFromRequest } from '@/lib/auth/member';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const members = await prisma.organizationMember.findMany({
@@ -15,6 +15,8 @@ export async function GET(req: NextRequest) {
 
   const invites = await prisma.orgInvite.findMany({
     where: { organizationId: session.orgId, expiresAt: { gt: new Date() } },
+    // Never the token: whoever has it can join as the invited person.
+    select: { id: true, email: true, role: true, expiresAt: true },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -27,7 +29,7 @@ const UpdateSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (session.orgRole !== 'OWNER' && session.orgRole !== 'ADMIN') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -42,7 +44,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   const member = await prisma.organizationMember.updateMany({
-    where: { organizationId: session.orgId, userId },
+    where: { organizationId: session.orgId, userId, role: { not: 'OWNER' } },
     data: { role },
   });
 
@@ -53,7 +55,7 @@ export async function PATCH(req: NextRequest) {
 const DeleteSchema = z.object({ userId: z.string().uuid() });
 
 export async function DELETE(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (session.orgRole !== 'OWNER' && session.orgRole !== 'ADMIN') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -67,9 +69,10 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot remove yourself' }, { status: 400 });
   }
 
-  await prisma.organizationMember.deleteMany({
-    where: { organizationId: session.orgId, userId },
+  const removed = await prisma.organizationMember.deleteMany({
+    where: { organizationId: session.orgId, userId, role: { not: 'OWNER' } },
   });
+  if (removed.count === 0) return NextResponse.json({ error: 'Member not found' }, { status: 404 });
 
   return NextResponse.json({ ok: true });
 }

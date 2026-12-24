@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionFromRequest } from "@/lib/auth/session";
+import { canEdit, getMemberFromRequest, viewOnly } from "@/lib/auth/member";
 
 export async function POST(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canEdit(session)) return viewOnly();
 
   try {
     const { tagName, textContent, styles, attributes } = await req.json();

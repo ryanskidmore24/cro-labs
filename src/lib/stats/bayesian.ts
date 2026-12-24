@@ -81,79 +81,6 @@ function quantile(sorted: number[], q: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// Beta distribution CDF & inverse (for credible intervals without MC)
-// ---------------------------------------------------------------------------
-
-/** Regularised incomplete beta function via continued fraction (Lentz). */
-function betaIncomplete(a: number, b: number, x: number): number {
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
-
-  const lnBeta =
-    lgamma(a) + lgamma(b) - lgamma(a + b);
-  const front =
-    Math.exp(
-      Math.log(x) * a + Math.log(1 - x) * b - lnBeta
-    ) / a;
-
-  // Lentz's continued fraction
-  let f = 1;
-  let c = 1;
-  let d = 1 - ((a + b) * x) / (a + 1);
-  if (Math.abs(d) < 1e-30) d = 1e-30;
-  d = 1 / d;
-  f = d;
-
-  for (let m = 1; m <= 200; m++) {
-    // even step
-    let numerator =
-      (m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m));
-    d = 1 + numerator * d;
-    if (Math.abs(d) < 1e-30) d = 1e-30;
-    c = 1 + numerator / c;
-    if (Math.abs(c) < 1e-30) c = 1e-30;
-    d = 1 / d;
-    f *= c * d;
-
-    // odd step
-    numerator =
-      -(((a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1)));
-    d = 1 + numerator * d;
-    if (Math.abs(d) < 1e-30) d = 1e-30;
-    c = 1 + numerator / c;
-    if (Math.abs(c) < 1e-30) c = 1e-30;
-    d = 1 / d;
-    const delta = c * d;
-    f *= delta;
-    if (Math.abs(delta - 1) < 1e-10) break;
-  }
-
-  return front * f;
-}
-
-/** Log-gamma via Lanczos approximation. */
-function lgamma(x: number): number {
-  const g = 7;
-  const coef = [
-    0.99999999999980993, 676.5203681218851, -1259.1392167224028,
-    771.32342877765313, -176.61502916214059, 12.507343278686905,
-    -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
-  ];
-  if (x < 0.5) {
-    return (
-      Math.log(Math.PI / Math.sin(Math.PI * x)) - lgamma(1 - x)
-    );
-  }
-  x -= 1;
-  let a = coef[0];
-  const t = x + g + 0.5;
-  for (let i = 1; i < g + 2; i++) {
-    a += coef[i] / (x + i);
-  }
-  return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
-}
-
-// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
@@ -351,7 +278,7 @@ export function estimateTimeToSignificance(
   }
 
   // Required samples per variant (frequentist approximation as proxy):
-  // n ~ 16 * p*(1-p) / delta^2  (for ~95% power at alpha=0.05)
+  // n ~ 16 * p*(1-p) / delta^2  (for ~80% power at alpha=0.05)
   const requiredPerVariant =
     (16 * pooledRate * (1 - pooledRate)) / (effectSize * effectSize);
   const totalRequired = requiredPerVariant * 2;
@@ -384,8 +311,11 @@ export function checkGuardrails(
 ): GuardrailCheck[] {
   return guardrails.map((g) => {
     const metricKey = g.customName || g.metric;
-    const controlValue = controlMetrics[metricKey] ?? 0;
-    const variantValue = variantMetrics[metricKey] ?? 0;
+    const controlValue = controlMetrics[metricKey];
+    const variantValue = variantMetrics[metricKey];
+    if (controlValue === undefined || variantValue === undefined) {
+      return { metric: metricKey, threshold: g.threshold, operator: g.operator, currentValue: null, violated: false };
+    }
 
     // The guardrail checks whether the variant has degraded relative to threshold.
     // The threshold is typically expressed as max acceptable degradation.
