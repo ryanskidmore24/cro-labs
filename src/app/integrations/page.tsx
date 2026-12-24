@@ -13,13 +13,14 @@ import {
   ExternalLink,
   Unplug,
   ChevronDown,
+  Megaphone,
 } from "lucide-react";
 
 interface Connection {
   type: string;
   enabled: boolean;
   updatedAt: string;
-  metadata: { propertyId?: string; siteUrl?: string; projectId?: string; shop?: string };
+  metadata: { propertyId?: string; siteUrl?: string; projectId?: string; shop?: string; accountId?: string; accountName?: string };
 }
 
 /** Reasons a sign-in flow can come back with, in plain words. */
@@ -28,6 +29,7 @@ const CONNECT_ERRORS: Record<string, string> = {
   invalid_state: "The connection expired or was started in another browser. Please try again.",
   shopify_invalid_state: "The connection expired or was started in another browser. Please try again.",
   shopify_invalid_shop: "Enter your store's myshopify.com address, for example your-store.myshopify.com.",
+  meta_not_configured: "Meta Ads is not set up on this server yet.",
   shopify_not_configured: "Shopify is not set up on this server yet.",
 };
 
@@ -39,6 +41,8 @@ interface IntegrationDef {
   color: string;
   connectUrl?: string;
   oAuth?: boolean;
+  /** Set for ad platforms: after signing in, choose one account from the list. */
+  adPlatform?: "meta" | "google";
   fields?: { key: string; label: string; placeholder: string; help?: string }[];
   setupSteps?: { text: string; link?: { label: string; url: string } }[];
 }
@@ -67,19 +71,19 @@ const INTEGRATIONS: IntegrationDef[] = [
   {
     type: "CLARITY",
     name: "Microsoft Clarity",
-    description: "Heatmaps, session recordings, rage clicks, and scroll depth",
+    description: "How often visitors get stuck on each page: rage clicks, dead clicks and scroll depth",
     icon: MousePointerClick,
     color: "bg-purple-500",
     oAuth: false,
     fields: [
       { key: "projectId", label: "Project ID", placeholder: "e.g., abc123def456", help: "Clarity Dashboard → Settings → Overview" },
-      { key: "apiKey", label: "API Key", placeholder: "Your Clarity API key", help: "Clarity Dashboard → Settings → API Access → Generate key" },
+      { key: "apiKey", label: "API token", placeholder: "Your Clarity API token", help: "Clarity → Settings → Data Export → Generate new API token" },
     ],
     setupSteps: [
       { text: "Go to Clarity and sign in or create a free account", link: { label: "clarity.microsoft.com", url: "https://clarity.microsoft.com" } },
       { text: "Create a new project for your store and install the tracking snippet" },
       { text: "In your project, go to Settings → Overview and copy your Project ID" },
-      { text: "Go to Settings → API Access, generate an API key, and paste both below" },
+      { text: "Go to Settings → Data Export, generate a new API token, and paste both below" },
     ],
   },
   {
@@ -90,6 +94,26 @@ const INTEGRATIONS: IntegrationDef[] = [
     color: "bg-green-600",
     connectUrl: "/api/auth/shopify",
     oAuth: true,
+  },
+  {
+    type: "META_ADS",
+    name: "Meta Ads",
+    description: "Names, words, pictures and cost of your ads. Read only.",
+    icon: Megaphone,
+    color: "bg-blue-600",
+    connectUrl: "/api/auth/meta",
+    oAuth: true,
+    adPlatform: "meta",
+  },
+  {
+    type: "GOOGLE_ADS",
+    name: "Google Ads",
+    description: "Names, words and cost of your ads. This app only reads them.",
+    icon: Megaphone,
+    color: "bg-yellow-500",
+    connectUrl: "/api/auth/google?scope=ads",
+    oAuth: true,
+    adPlatform: "google",
   },
 ];
 
@@ -170,7 +194,7 @@ function Integrations() {
   }
 
   async function handleDisconnect(type: string) {
-    if (!confirm("Disconnect this integration?")) return;
+    if (!confirm(type.endsWith("_ADS") ? "Disconnect? The ads, costs and angles saved here are removed. Nothing changes in your ad account." : "Disconnect this integration?")) return;
     await send(`/api/integrations?type=${type}`, { method: "DELETE" });
   }
 
@@ -200,7 +224,8 @@ function Integrations() {
           const values: Record<string, string | undefined> = conn?.metadata ?? {};
           // Google connects first, then asks which property or site to read
           const needsSettings = connected && !!integration.fields?.some((f) => f.key !== "apiKey" && !values[f.key]);
-          const isExpanded = expandedForm === integration.type || needsSettings;
+          const needsAccount = connected && !!integration.adPlatform && !values.accountId;
+          const isExpanded = expandedForm === integration.type || needsSettings || needsAccount;
           const Icon = integration.icon;
 
           return (
@@ -229,18 +254,19 @@ function Integrations() {
                     {conn.metadata.siteUrl && ` · Site: ${conn.metadata.siteUrl}`}
                     {conn.metadata.shop && ` · Store: ${conn.metadata.shop}`}
                     {conn.metadata.projectId && ` · Project: ${conn.metadata.projectId}`}
+                    {conn.metadata.accountId && ` · Ad account: ${conn.metadata.accountName ?? conn.metadata.accountId}`}
                   </div>
                 )}
 
                 <div className="flex gap-2">
                   {connected ? (
                     <>
-                      {integration.fields && (
+                      {(integration.fields || integration.adPlatform) && (
                         <button
                           onClick={() => setExpandedForm(isExpanded ? null : integration.type)}
                           className="px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-md hover:bg-gray-50"
                         >
-                          Change settings
+                          {integration.adPlatform ? "Change ad account" : "Change settings"}
                         </button>
                       )}
                       <button
@@ -262,7 +288,15 @@ function Integrations() {
                 </div>
               </div>
 
-              {isExpanded && (
+              {isExpanded && connected && integration.adPlatform && (
+                <AdAccountPicker
+                  platform={integration.adPlatform}
+                  current={values.accountId}
+                  onSaved={() => { setExpandedForm(null); void loadConnections(); }}
+                />
+              )}
+
+              {isExpanded && !integration.adPlatform && (
                 <div className="border-t border-gray-100 bg-gray-50 p-5">
                   {!connected && integration.setupSteps && (
                     <div className="mb-4">
@@ -326,6 +360,69 @@ function Integrations() {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function AdAccountPicker({ platform, current, onSaved }: { platform: "meta" | "google"; current?: string; onSaved: () => void }) {
+  const [accounts, setAccounts] = useState<Array<{ id: string; name: string; currency: string }> | null>(null);
+  const [chosen, setChosen] = useState(current ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let left = false;
+    fetch(`/api/ads/accounts?platform=${platform}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (left) return;
+        if (res.ok) setAccounts(data.accounts);
+        else setError(data.error ?? "The ad accounts could not be loaded.");
+      })
+      .catch(() => !left && setError("The ad accounts could not be loaded. Please try again."));
+    return () => { left = true; };
+  }, [platform]);
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    const res = await fetch("/api/ads/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform, accountId: chosen }),
+    }).catch(() => null);
+    setSaving(false);
+    if (res?.ok) onSaved();
+    else setError((await res?.json().catch(() => null))?.error ?? "That did not work. Please try again.");
+  }
+
+  return (
+    <div className="border-t border-gray-100 bg-gray-50 p-5">
+      {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
+      {!accounts && !error && <p className="text-sm text-gray-500">Loading your ad accounts…</p>}
+      {accounts?.length === 0 && <p className="text-sm text-gray-600">This sign-in has no ad account to read.</p>}
+      {accounts && accounts.length > 0 && (
+        <>
+          <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor={`account-${platform}`}>Ad account to read</label>
+          <select
+            id={`account-${platform}`}
+            value={chosen}
+            onChange={(e) => setChosen(e.target.value)}
+            className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm"
+          >
+            <option value="" disabled>Choose the account for this store</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.id}, {a.currency})</option>)}
+          </select>
+          {current && chosen !== current && <p className="mt-2 text-xs text-gray-600">The ads, costs and angles from the current account will be removed here.</p>}
+          <button
+            onClick={save}
+            disabled={saving || !chosen || chosen === current}
+            className="mt-3 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Read this account"}
+          </button>
+        </>
+      )}
     </div>
   );
 }

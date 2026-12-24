@@ -4,13 +4,13 @@ import type { NextRequest, NextResponse } from 'next/server';
 import { canEdit, getMemberFromRequest, type MemberSession } from './member';
 
 /**
- * Protects the "connect Shopify / Google" round trip.
+ * Protects the "connect Shopify / Google / Meta" round trip.
  *
  * `state` is signed, expires after 10 minutes, and is matched to a one-time
  * cookie in the browser that started the flow. When the provider sends the
  * person back, they must still be signed in to the account that started it.
  */
-export type OAuthProvider = 'shopify' | 'google';
+export type OAuthProvider = 'shopify' | 'google' | 'meta';
 
 const TTL_SECONDS = 600;
 const cookieName = (provider: OAuthProvider) => `cro_oauth_${provider}`;

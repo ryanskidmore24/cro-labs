@@ -8,7 +8,6 @@ import type {
   ConversionEvent,
   SearchQueryRow,
   PagePerformanceRow,
-  HeatmapData,
   SmartEvent,
   DashboardMetrics,
 } from "@/lib/integrations";
@@ -50,8 +49,6 @@ export interface FrictionContext {
   trafficSources?: TrafficSource[];
   /** Device category metrics */
   deviceBreakdown?: DeviceMetric[];
-  /** Clarity heatmap and scroll data */
-  heatmapData?: HeatmapData;
   /** Clarity smart events (rage clicks, dead clicks, etc.) */
   smartEvents?: SmartEvent[];
   /** Clarity dashboard overview */
@@ -349,7 +346,6 @@ export interface QuickWin {
 // ─── Clarity / Behavior Analysis (Gemini) ───────────────────────────────────
 
 export interface ClarityInput {
-  heatmapData?: HeatmapData[];
   smartEvents?: SmartEvent[];
   dashboardMetrics?: DashboardMetrics;
   dateRange: DateRange;

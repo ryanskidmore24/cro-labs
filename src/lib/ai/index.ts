@@ -97,7 +97,6 @@ import {
   getIntegrationClient,
   type GA4Client,
   type SearchConsoleClient,
-  type ClarityClient,
 } from "@/lib/integrations";
 
 import { generateTestVariant } from "./claude-client";
@@ -107,6 +106,8 @@ import {
   analyzeClarityData,
   crossPlatformAnalysis,
 } from "./gemini-client";
+import { toInsightsInput } from "@/lib/integrations/clarity-client";
+import { claritySnapshot } from "@/lib/diagnosis/refresh";
 import {
   detectFrictionSignals,
   rankByImpact,
@@ -477,15 +478,9 @@ export class CROEngine {
     storeId: string,
     dateRange: DateRange
   ): Promise<{ input: ClarityInput; insights: BehaviorInsights } | null> {
-    const clarityClient = (await getIntegrationClient(
-      IntegrationType.CLARITY,
-      storeId
-    )) as ClarityClient;
-
-    const [smartEvents, dashboardMetrics] = await Promise.all([
-      clarityClient.getSmartEvents(dateRange),
-      clarityClient.getDashboardMetrics(dateRange),
-    ]);
+    const snapshot = await claritySnapshot(storeId, { fetchIfMissing: true });
+    if (!snapshot) return null;
+    const { smartEvents, dashboardMetrics } = toInsightsInput(snapshot);
 
     const input: ClarityInput = {
       smartEvents,

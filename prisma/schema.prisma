@@ -36,6 +36,17 @@ enum IntegrationType {
   SEARCH_CONSOLE
   CLARITY
   SHOPIFY
+  META_ADS
+  GOOGLE_ADS
+}
+
+enum EvidenceKind {
+  /// A person watched recordings and wrote down what happened.
+  RECORDINGS
+  /// A customer said it, in a review, survey or ticket.
+  CUSTOMERS
+  /// An AI model compared an ad with its page. A guess, never a fact.
+  AI
 }
 
 enum TestStatus {
@@ -155,6 +166,10 @@ model Organization {
   auditLogs       AuditLog[]
   hypotheses      Hypothesis[]
   invites         OrgInvite[]
+  ads             Ad[]
+  adDays          AdDaily[]
+  searchQueries   SearchQueryPage[]
+  evidence        Evidence[]
 
   @@map("organizations")
 }
@@ -530,4 +545,88 @@ model Order {
   @@index([organizationId, visitorId])
   @@index([organizationId, sessionId])
   @@map("orders")
+}
+
+/// An ad as the ad platform describes it. Read only: nothing here is ever sent back.
+model Ad {
+  organizationId String   @map("organization_id") @db.Uuid
+  /// meta or google, matching Session.platform.
+  platform       String
+  /// The ID that arrives in the ad's link. Google Performance Max has no ads, so it is "campaign:<id>".
+  id             String
+  name           String?
+  status         String?
+  campaignId     String?  @map("campaign_id")
+  campaignName   String?  @map("campaign_name")
+  /// Meta ad set, or Google ad group.
+  adGroupId      String?  @map("ad_group_id")
+  adGroupName    String?  @map("ad_group_name")
+  headlines      String[]
+  bodies         String[]
+  imageUrl       String?  @map("image_url")
+  link           String?
+  /// Set by a person, to group small ads that make the same promise.
+  angle          String?
+  syncedAt       DateTime @updatedAt @map("synced_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, platform, id])
+  @@map("ads")
+}
+
+/// What one ad cost on one day, in the ad account's own currency and time zone.
+model AdDaily {
+  organizationId String   @map("organization_id") @db.Uuid
+  platform       String
+  adId           String   @map("ad_id")
+  date           DateTime @db.Date
+  spend          Decimal  @db.Decimal(16, 4)
+  impressions    Int
+  clicks         Int
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, platform, adId, date])
+  @@index([organizationId, date])
+  @@map("ad_daily")
+}
+
+/// Google searches that led to a page in the last 28 days. Totals only: Google does not say who searched.
+model SearchQueryPage {
+  organizationId String @map("organization_id") @db.Uuid
+  path           String
+  query          String
+  clicks         Int
+  impressions    Int
+  position       Float
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, path, query])
+  @@map("search_query_pages")
+}
+
+/// A reason that visitors leave a page which our own numbers cannot show.
+model Evidence {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  kind           EvidenceKind
+  /// The landing page it is about.
+  path           String
+  text           String
+  /// Recordings watched, or customers who said it.
+  sampleSize     Int          @map("sample_size")
+  url            String
+  /// Only for AI guesses: the ad that was compared, and the full comparison.
+  platform       String?
+  adId           String?      @map("ad_id")
+  detail         Json?
+  createdById    String?      @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, path])
+  @@map("evidence")
 }

@@ -146,7 +146,7 @@ describe('S4: integrations', () => {
     expect((await (await integrations.GET(request('/api/integrations', { as: mallory }))).json()).integrations).toEqual([]);
     await integrations.DELETE(request('/api/integrations?type=CLARITY', { method: 'DELETE', as: mallory }));
     expect(await prisma.integration.count()).toBe(1);
-    await expect(getIntegrationClient('CLARITY', mallory.orgId)).rejects.toThrow();
+    await expect(getIntegrationClient('GA4', mallory.orgId)).rejects.toThrow();
   });
 
   it('deletes the stored key when disconnected', async () => {

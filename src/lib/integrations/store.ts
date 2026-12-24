@@ -34,6 +34,14 @@ export async function saveIntegration(
   });
 }
 
+/** Adds to an integration's settings without touching the rest of them. */
+export async function mergeMetadata(organizationId: string, type: IntegrationType, change: Prisma.InputJsonObject): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE integrations SET metadata = COALESCE(metadata, '{}'::jsonb) || ${JSON.stringify(change)}::jsonb
+    WHERE organization_id = ${organizationId}::uuid AND type = ${type}::"IntegrationType"
+  `;
+}
+
 export function readTokens(integration: Integration): { accessToken: string; refreshToken: string | null } {
   const owner = ownerOf(integration.organizationId, integration.type);
   return {
@@ -42,7 +50,7 @@ export function readTokens(integration: Integration): { accessToken: string; ref
   };
 }
 
-const PUBLIC_METADATA = ['propertyId', 'siteUrl', 'projectId', 'shop'] as const;
+const PUBLIC_METADATA = ['propertyId', 'siteUrl', 'projectId', 'shop', 'accountId', 'accountName'] as const;
 
 /** What the browser may see: never tokens, and only known-safe metadata fields. */
 export function toPublicIntegration(integration: Integration) {
