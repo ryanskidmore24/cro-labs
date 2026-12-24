@@ -50,22 +50,6 @@ export {
   type DashboardMetrics,
 } from "./clarity-client";
 
-export {
-  getOrders,
-  getOrderById,
-  getProducts,
-  getCustomers,
-  matchOrdersToVariant,
-  type ShopifyOrder,
-  type ShopifyLineItem,
-  type ShopifyProduct,
-  type ShopifyCustomer,
-  type TestExposureEvent,
-  type AttributedOrder,
-  type OrderListParams,
-  type CustomerListParams,
-} from "./shopify-client";
-
 // ─── Integration Client Helper ─────────────────────────────────────────────
 
 import { prisma } from "@/lib/prisma";
@@ -76,7 +60,6 @@ import { readTokens, saveIntegration } from "./store";
 import * as ga4 from "./ga4-client";
 import * as searchConsole from "./search-console-client";
 import * as clarity from "./clarity-client";
-import * as shopify from "./shopify-client";
 
 export interface GA4Client {
   type: "GA4";
@@ -146,30 +129,10 @@ export interface ClarityClient {
   ) => Promise<clarity.DashboardMetrics>;
 }
 
-export interface ShopifyClient {
-  type: "SHOPIFY";
-  shop: string;
-  accessToken: string;
-  getOrders: (
-    dateRange: shopify.DateRange,
-    params?: shopify.OrderListParams
-  ) => Promise<shopify.ShopifyOrder[]>;
-  getOrderById: (orderId: number) => Promise<shopify.ShopifyOrder>;
-  getProducts: () => Promise<shopify.ShopifyProduct[]>;
-  getCustomers: (
-    params?: shopify.CustomerListParams
-  ) => Promise<shopify.ShopifyCustomer[]>;
-  matchOrdersToVariant: (
-    orders: shopify.ShopifyOrder[],
-    testExposures: shopify.TestExposureEvent[]
-  ) => shopify.AttributedOrder[];
-}
-
 export type IntegrationClient =
   | GA4Client
   | SearchConsoleClient
-  | ClarityClient
-  | ShopifyClient;
+  | ClarityClient;
 
 /**
  * Fetch stored credentials for a user's integration and return
@@ -178,7 +141,8 @@ export type IntegrationClient =
  * For Google integrations, automatically refreshes expired tokens.
  */
 export async function getIntegrationClient(
-  type: IntegrationType,
+  /** Shopify orders are not read through here: they are in our own `orders` table. */
+  type: Exclude<IntegrationType, "SHOPIFY">,
   orgId: string
 ): Promise<IntegrationClient> {
   const integration = await prisma.integration.findFirst({
@@ -256,29 +220,6 @@ export async function getIntegrationClient(
           clarity.getSmartEvents({ projectId, apiKey: accessToken }, dateRange),
         getDashboardMetrics: (dateRange) =>
           clarity.getDashboardMetrics({ projectId, apiKey: accessToken }, dateRange),
-      };
-    }
-
-    case IntegrationType.SHOPIFY: {
-      const meta = integration.metadata as { shop?: string } | null;
-      const shop = meta?.shop;
-      if (!shop) {
-        throw new Error(
-          "Shopify integration is missing shop in metadata. Please reconfigure."
-        );
-      }
-      return {
-        type: "SHOPIFY",
-        shop,
-        accessToken,
-        getOrders: (dateRange, params) =>
-          shopify.getOrders(shop, accessToken, dateRange, params),
-        getOrderById: (orderId) =>
-          shopify.getOrderById(shop, accessToken, orderId),
-        getProducts: () => shopify.getProducts(shop, accessToken),
-        getCustomers: (params) =>
-          shopify.getCustomers(shop, accessToken, params),
-        matchOrdersToVariant: shopify.matchOrdersToVariant,
       };
     }
 

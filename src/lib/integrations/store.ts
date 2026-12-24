@@ -17,6 +17,7 @@ export async function saveIntegration(
   type: IntegrationType,
   tokens: Tokens,
   metadata?: Prisma.InputJsonObject,
+  db: Pick<Prisma.TransactionClient, 'integration'> = prisma,
 ): Promise<void> {
   const owner = ownerOf(organizationId, type);
   const data = {
@@ -26,7 +27,7 @@ export async function saveIntegration(
     enabled: true,
     ...(metadata ? { metadata } : {}),
   };
-  await prisma.integration.upsert({
+  await db.integration.upsert({
     where: { organizationId_type: { organizationId, type } },
     update: data,
     create: { organizationId, type, ...data },

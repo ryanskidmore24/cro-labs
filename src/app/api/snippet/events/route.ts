@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { rateLimiter } from '@/lib/net/rate-limit';
 import { assignVariant } from '@/lib/experiments/bucketing';
 
 const EventSchema = z.object({
@@ -9,13 +10,12 @@ const EventSchema = z.object({
   variantId: z.string().uuid(),
   visitorId: z.string().min(1).max(128),
   sessionId: z.string().min(1).max(128),
-  eventType: z.enum(['IMPRESSION', 'CLICK', 'CONVERSION', 'FORM_SUBMIT', 'SCROLL', 'CUSTOM']),
+  eventType: z.enum(['IMPRESSION', 'CLICK', 'FORM_SUBMIT']),
   eventData: z
     .record(z.string(), z.unknown())
     .refine((data) => JSON.stringify(data).length <= 4096, 'eventData is too large')
     .optional()
     .nullable(),
-  revenue: z.number().finite().nonnegative().optional().nullable(),
   pageUrl: z.string().max(2048).optional().nullable(),
   device: z.string().max(32).optional().nullable(),
   source: z.string().max(128).optional().nullable(),
@@ -29,28 +29,7 @@ const BatchSchema = z.object({
 
 type EventInput = z.infer<typeof EventSchema>;
 
-// Simple in-memory rate limiter
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT_WINDOW_MS = 10_000;
-const RATE_LIMIT_MAX = 50;
-
-function checkRateLimit(visitorId: string): boolean {
-  const now = Date.now();
-  const entry = rateLimitMap.get(visitorId);
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(visitorId, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return true;
-  }
-  entry.count++;
-  return entry.count <= RATE_LIMIT_MAX;
-}
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [k, v] of rateLimitMap) {
-    if (now > v.resetAt) rateLimitMap.delete(k);
-  }
-}, 60_000);
+const checkRateLimit = rateLimiter(50, 10_000);
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -91,7 +70,6 @@ export async function POST(request: NextRequest) {
         sessionId: event.sessionId,
         eventType: event.eventType,
         eventData: (event.eventData as Prisma.InputJsonObject | null) ?? undefined,
-        revenue: event.revenue ?? undefined,
         pageUrl: event.pageUrl ?? undefined,
         device: event.device ?? undefined,
         source: event.source ?? undefined,

@@ -15,6 +15,7 @@ const PUBLIC_PATHS = [
   '/api/snippet/tests',
   '/api/snippet/events',
   '/api/collect',
+  '/api/webhooks/shopify',
   '/api/billing/webhook',
   '/api/org/invite/peek',
   '/invite',
@@ -39,6 +40,7 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith('/tests') ||
     pathname.startsWith('/builder') ||
     pathname.startsWith('/insights') ||
+    pathname.startsWith('/traffic') ||
     pathname.startsWith('/integrations') ||
     pathname.startsWith('/settings') ||
     pathname.startsWith('/onboarding') ||
