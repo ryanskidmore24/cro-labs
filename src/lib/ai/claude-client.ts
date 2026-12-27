@@ -7,8 +7,6 @@ import type {
   VariantChanges,
   TestResultData,
   ResultAnalysis,
-  DataContext,
-  QueryResponse,
 } from "./types";
 
 // ─── Client Setup ───────────────────────────────────────────────────────────
@@ -194,33 +192,6 @@ Return a JSON object with:
 - followUpSuggestions: array of { title, description, rationale, predictedKpi, estimatedLift }
 - estimatedAnnualImpact: number (estimated annual revenue impact in dollars, positive or negative)`;
 
-const NL_QUERY_SYSTEM_PROMPT = `You are a CRO analytics assistant for an e-commerce optimization platform. You answer natural language questions about store performance, test results, friction signals, and optimization opportunities.
-
-## Capabilities:
-- Interpret and analyze GA4 metrics (traffic, conversions, bounce rates, session duration)
-- Analyze device-specific performance gaps
-- Evaluate traffic source quality and conversion rates
-- Identify underperforming pages and funnel steps
-- Summarize active test status and results
-- Explain friction signals and their business impact
-- Compare metrics across time periods, devices, and segments
-
-## Response Guidelines:
-- Lead with the direct answer to the question
-- Support with specific data points and numbers
-- Use plain language — avoid jargon unless the user's question uses it
-- When data is insufficient to answer fully, clearly state what's missing
-- Suggest related follow-up questions that would provide deeper insight
-- Round numbers appropriately (e.g., 12.3%, not 12.31415%)
-
-## Output Format:
-Return a JSON object with:
-- answer: string (direct, plain-language answer)
-- supportingData: array of { metric: string, value: string | number, context?: string }
-- suggestedFollowUps: string[] (2-3 relevant follow-up questions)
-- confidence: "low" | "medium" | "high"
-- limitations: string (optional, if data is incomplete)`;
-
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 /**
@@ -380,127 +351,6 @@ Provide a thorough analysis of these results. Be specific about statistical conf
     .join("");
 
   return extractJson<ResultAnalysis>(text);
-}
-
-/**
- * Handle natural language queries about store data, e.g.
- * "What page has the highest mobile drop-off?"
- */
-export async function naturalLanguageQuery(
-  query: string,
-  dataContext: DataContext
-): Promise<QueryResponse> {
-  const client = getClient();
-
-  const userMessage = `## User Question
-"${query}"
-
-## Available Data Context
-
-**Store:** ${dataContext.storeName} (${dataContext.storeId})
-
-${
-  dataContext.storeMetrics
-    ? `### Store Metrics
-- Total Sessions: ${dataContext.storeMetrics.totalSessions.toLocaleString()}
-- Total Revenue: $${dataContext.storeMetrics.totalRevenue.toLocaleString()}
-- Total Orders: ${dataContext.storeMetrics.totalOrders.toLocaleString()}
-- Conversion Rate: ${(dataContext.storeMetrics.conversionRate * 100).toFixed(2)}%
-- AOV: $${dataContext.storeMetrics.averageOrderValue.toFixed(2)}
-${dataContext.storeMetrics.returningCustomerRate != null ? `- Returning Customer Rate: ${(dataContext.storeMetrics.returningCustomerRate * 100).toFixed(1)}%` : ""}`
-    : ""
-}
-
-${
-  dataContext.recentMetrics && dataContext.recentMetrics.length > 0
-    ? `### Page Metrics (Top ${Math.min(dataContext.recentMetrics.length, 20)} pages)
-${dataContext.recentMetrics
-  .slice(0, 20)
-  .map(
-    (p) =>
-      `- ${p.pagePath}: ${p.pageViews.toLocaleString()} views, ${(p.bounceRate * 100).toFixed(1)}% bounce, ${p.avgSessionDuration.toFixed(0)}s avg duration, ${p.uniqueUsers.toLocaleString()} users`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.deviceBreakdown && dataContext.deviceBreakdown.length > 0
-    ? `### Device Breakdown
-${dataContext.deviceBreakdown
-  .map(
-    (d) =>
-      `- ${d.deviceCategory}: ${d.sessions.toLocaleString()} sessions, ${(d.conversionRate * 100).toFixed(2)}% CVR, ${(d.bounceRate * 100).toFixed(1)}% bounce`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.trafficSources && dataContext.trafficSources.length > 0
-    ? `### Traffic Sources (Top ${Math.min(dataContext.trafficSources.length, 10)})
-${dataContext.trafficSources
-  .slice(0, 10)
-  .map(
-    (t) =>
-      `- ${t.source}/${t.medium}: ${t.sessions.toLocaleString()} sessions, ${t.conversions.toLocaleString()} conversions, ${(t.bounceRate * 100).toFixed(1)}% bounce`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.funnelData && dataContext.funnelData.length > 0
-    ? `### Funnel Data
-${dataContext.funnelData
-  .map(
-    (f) =>
-      `- ${f.stepName} (${f.eventName}): ${f.activeUsers.toLocaleString()} users, ${(f.conversionRate * 100).toFixed(1)}% overall CVR, ${(f.dropoffRate * 100).toFixed(1)}% drop-off`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.activeTests && dataContext.activeTests.length > 0
-    ? `### Active Tests
-${dataContext.activeTests
-  .map(
-    (t) =>
-      `- ${t.name} (${t.status}): KPI=${t.primaryKpi}, URL=${t.targetUrl}`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.recentFrictionSignals && dataContext.recentFrictionSignals.length > 0
-    ? `### Recent Friction Signals
-${dataContext.recentFrictionSignals
-  .slice(0, 10)
-  .map(
-    (f) =>
-      `- ${f.signalType} on ${f.pageUrl}: severity=${f.severity}, metric=${f.metric} (baseline: ${f.baseline})`
-  )
-  .join("\n")}`
-    : ""
-}
-
-Answer the user's question using the data above. If the data is insufficient, say so clearly and suggest what additional data would help.`;
-
-  const response = await client.messages.create({
-    model: CLAUDE_MODEL,
-    max_tokens: MAX_TOKENS,
-    system: NL_QUERY_SYSTEM_PROMPT,
-    messages: [{ role: "user", content: userMessage }],
-  });
-
-  const text = response.content
-    .filter((block): block is Anthropic.TextBlock => block.type === "text")
-    .map((block) => block.text)
-    .join("");
-
-  return extractJson<QueryResponse>(text);
 }
 
 // ─── Message Builders ───────────────────────────────────────────────────────

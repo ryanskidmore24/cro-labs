@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw, Sparkles, Trash2 } from "lucide-react";
 
-const secondary = "inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50";
+export const secondary = "inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50";
 const field = "w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
 
 /** Sends one change, shows why if it was refused, and reloads the page's data. */
-function useSend() {
+export function useSend() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +30,7 @@ function useSend() {
   return { send, busy, error };
 }
 
-const Problem = ({ text }: { text: string | null }) => (text ? <p role="alert" className="mt-1 max-w-sm text-xs text-red-600">{text}</p> : null);
+export const Problem = ({ text }: { text: string | null }) => (text ? <p role="alert" className="mt-1 max-w-sm text-xs text-red-600">{text}</p> : null);
 
 export function RefreshButton() {
   const { send, busy, error } = useSend();

@@ -25,7 +25,7 @@ export function periodOf(days: number, now = new Date()): Period & { before: Per
   return { from, to: now, before: { from: new Date(from.getTime() - (now.getTime() - from.getTime())), to: from } };
 }
 
-const adKey = (platform: string | null, id: string) => `${platform ?? 'other'}:${id}`;
+export const adKey = (platform: string | null, id: string) => `${platform ?? 'other'}:${id}`;
 
 export interface Message {
   key: string;
@@ -244,7 +244,7 @@ export interface Reason {
   evidence?: Evidence;
 }
 
-const percent = (share: number | null) => (share === null ? '—' : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`);
+export const percent = (share: number | null) => (share === null ? '—' : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`);
 const visits = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'visit' : 'visits'}`;
 const PART: Record<string, string> = { mobile: 'on phones', desktop: 'on computers', tablet: 'on tablets', new: 'who are new', returning: 'who came back' };
 
