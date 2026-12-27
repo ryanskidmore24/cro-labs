@@ -32,9 +32,7 @@ export const unclearText = (view: View, reason: Unclear) =>
 export const stepLabel = (key: string) => STEPS.find((s) => s.key === key)!.label;
 export const leftAt = (key: string) => STEPS.find((s) => s.key === key)!.left;
 
-export const detailHref = (view: View, key: string, days: number) => `/diagnosis/detail?${new URLSearchParams({ view, key, days: String(days) })}`;
-export const visitsHref = (view: View, key: string, days: number, step: string) =>
-  `/diagnosis/visits?${new URLSearchParams({ view, key, days: String(days), step })}`;
+export { detailHref, visitsHref } from "@/lib/diagnosis/links";
 
 export const against = (c: Comparison) => (c.normal === null ? null : `normal ${percent(c.normal)}`);
 export { count, money };

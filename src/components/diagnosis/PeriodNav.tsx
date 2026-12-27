@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { PERIODS } from "./text";
 
-export default function PeriodNav({ days, href }: { days: number; href: (days: number) => string }) {
+export default function PeriodNav({ days, href, periods = PERIODS }: { days: number; periods?: number[]; href: (days: number) => string }) {
   return (
     <nav aria-label="Period" className="flex rounded-lg border border-gray-200 bg-white p-0.5 text-sm">
-      {PERIODS.map((d) => (
+      {periods.map((d) => (
         <Link
           key={d}
           href={href(d)}

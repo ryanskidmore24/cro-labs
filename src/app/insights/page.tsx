@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import InsightCard from "@/components/dashboard/InsightCard";
-import { Brain, Search, Loader2, Sparkles, RefreshCw } from "lucide-react";
+import { Brain, Loader2, RefreshCw } from "lucide-react";
 
 type Signal = Omit<ComponentProps<typeof InsightCard>, "onGenerateHypotheses" | "onCreateTest">;
 
@@ -27,9 +27,6 @@ export default function InsightsPage() {
   const [signals, setSignals] = useState<Signal[]>([]);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
-  const [query, setQuery] = useState("");
-  const [queryResult, setQueryResult] = useState<string | null>(null);
-  const [querying, setQuerying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -74,18 +71,6 @@ export default function InsightsPage() {
     router.push(`/tests/new?hypothesisId=${hypothesisId}`);
   }
 
-  async function handleQuery() {
-    if (!query.trim()) return;
-    setQuerying(true);
-    setQueryResult(null);
-    try {
-      setQueryResult((await request<{ answer: string }>("/api/ai/query", { query })).answer);
-    } catch (err) {
-      setQueryResult(messageOf(err));
-    }
-    setQuerying(false);
-  }
-
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -111,39 +96,6 @@ export default function InsightsPage() {
       {notice && (
         <p role="status" className="mb-6 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">{notice}</p>
       )}
-
-      {/* Natural Language Query */}
-      <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
-        <div className="flex items-center gap-2 mb-2">
-          <Sparkles size={16} className="text-blue-500" />
-          <span className="text-sm font-medium text-gray-700">Ask about your store data</span>
-        </div>
-        <div className="flex gap-2">
-          <div className="flex-1 relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleQuery()}
-              placeholder="e.g., What page has the highest mobile drop-off this week?"
-              className="w-full pl-9 pr-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            />
-          </div>
-          <button
-            onClick={handleQuery}
-            disabled={querying || !query.trim()}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-40"
-          >
-            {querying ? <Loader2 size={16} className="animate-spin" /> : "Ask"}
-          </button>
-        </div>
-        {queryResult && (
-          <div className="mt-3 p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-gray-800 whitespace-pre-wrap">
-            {queryResult}
-          </div>
-        )}
-      </div>
 
       {/* Friction Signals */}
       {loading ? (

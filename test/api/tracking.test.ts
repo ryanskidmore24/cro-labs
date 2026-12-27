@@ -132,9 +132,9 @@ describe('orders from Shopify', () => {
     expect(order.session).toMatchObject({ id: 'session-0001', adId: '1203', utmContent: 'Blue board' });
 
     expect(await trafficReport(alice.orgId, 'ads', YESTERDAY)).toEqual([
-      { key: '1203', name: 'Blue board', campaign: 'Winter', platform: 'meta', sessions: 1, productViews: 1, addsToCart: 1, checkouts: 0, orders: 1, revenue: 699.95 },
+      { key: '1203', name: 'Blue board', campaign: 'Winter', platform: 'meta', sessions: 1, users: 1, productViews: 1, addsToCart: 1, checkouts: 0, orders: 1, revenue: 699.95 },
     ]);
-    expect(await trafficTotals(alice.orgId, YESTERDAY)).toEqual({ sessions: 1, orders: 1, matched: 1, revenue: 699.95, currency: 'USD' });
+    expect(await trafficTotals(alice.orgId, YESTERDAY)).toEqual({ sessions: 1, users: 1, orders: 1, matched: 1, revenue: 699.95, currency: 'USD' });
     expect(await recentOrders(mallory.orgId, YESTERDAY)).toEqual([]);
     expect(await trafficReport(mallory.orgId, 'ads', YESTERDAY)).toEqual([]);
   });

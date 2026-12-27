@@ -68,8 +68,11 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
 
       <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Tile label="Sessions" value={count(totals.sessions)} />
+        <Tile label="Users" value={count(totals.users)} note="Different browsers" />
         <Tile label="Orders" value={count(totals.orders)} />
+        <Tile label="CVR" value={totals.sessions > 0 ? `${((totals.orders / totals.sessions) * 100).toFixed(2)}%` : "—"} note="Orders per session" />
         <Tile label="Revenue" value={money(totals.revenue, totals.currency)} note="Includes tax and shipping, less refunds" />
+        <Tile label="AOV" value={totals.orders > 0 ? money(totals.revenue / totals.orders, totals.currency) : "—"} note="Revenue per order" />
         <Tile
           label="Orders matched to a session"
           value={totals.orders > 0 ? `${Math.round((totals.matched / totals.orders) * 100)}%` : "—"}
@@ -104,12 +107,14 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
                   <Th left>{heading}</Th>
                   {showCampaign && <Th left>Campaign</Th>}
                   <Th>Sessions</Th>
+                  <Th>Users</Th>
                   <Th>Product views</Th>
                   <Th>Added to cart</Th>
                   <Th>Checkouts</Th>
                   <Th>Orders</Th>
                   <Th>CVR</Th>
                   <Th>Revenue</Th>
+                  <Th>AOV</Th>
                   <Th>Revenue / session</Th>
                 </tr>
               </thead>
@@ -121,12 +126,14 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
                     </td>
                     {showCampaign && <td className="max-w-[14rem] truncate px-4 py-3 text-gray-600">{(row.key && row.campaign) || "—"}</td>}
                     <Td>{count(row.sessions)}</Td>
+                    <Td>{count(row.users)}</Td>
                     <Td>{count(row.productViews)}</Td>
                     <Td>{count(row.addsToCart)}</Td>
                     <Td>{count(row.checkouts)}</Td>
                     <Td>{count(row.orders)}</Td>
                     <Td>{row.sessions > 0 ? `${((row.orders / row.sessions) * 100).toFixed(2)}%` : "—"}</Td>
                     <Td strong>{money(row.revenue, totals.currency)}</Td>
+                    <Td>{row.orders > 0 ? money(row.revenue / row.orders, totals.currency) : "—"}</Td>
                     <Td>{row.sessions > 0 ? money(row.revenue / row.sessions, totals.currency) : "—"}</Td>
                   </tr>
                 ))}

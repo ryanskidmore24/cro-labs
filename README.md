@@ -48,6 +48,11 @@ npm run build
 | Comparing with a page's normal rate, and the minimums | `src/lib/diagnosis/compare.ts` |
 | Findings and labelled reasons | `src/lib/diagnosis/diagnose.ts` |
 | Ad against landing page, by AI | `src/lib/diagnosis/promise.ts` |
+| Which pages lose the most orders, and for whom | `src/lib/roadmap/opportunities.ts` |
+| Ranking, test length, learning from finished tests | `src/lib/roadmap/estimate.ts` |
+| Test ideas, by AI | `src/lib/roadmap/ideas.ts` |
+| Answering questions from the store's totals, by AI | `src/lib/roadmap/ask.ts` |
+| Asking Claude one question | `src/lib/ai/structured.ts` |
 | Which AI models are used | `src/lib/ai/models.ts` |
 | Who sees which variant | `src/lib/experiments/bucketing.ts` |
 | Launch, pause, resume, end, archive | `src/lib/experiments/lifecycle.ts`, `service.ts` |
@@ -69,7 +74,8 @@ Rules to keep:
 - Ad accounts are only read. `src/lib/ads` must never call an endpoint that changes anything.
 - Every reason in the diagnosis carries its label, sample size and a link. Only our own numbers may be labelled "Measured",
   and what an AI model says is always an "AI guess".
-- The AI step that reads ads and pages has no tools and gets no contact details.
+- AI steps have no tools and get no contact details, only totals. The ranking, the money and the test length are always computed
+  by our own code, and an idea only ever becomes a draft test.
 - The editor's preview stays sandboxed without `allow-same-origin`. It runs the store's own code.
 
 ## Database changes
@@ -84,6 +90,10 @@ npx prisma migrate deploy
 
 The second migration makes integrations unique per account and type, and results unique per test and variant. If it stops
 because of duplicates, remove the older rows and run it again.
+
+On Vercel this is automatic. `scripts/prepare-deploy.mjs` runs before every build of the live site: it checks the settings
+and applies new migrations. If something is wrong the build stops, and the version that is live stays live. Previews never
+touch a database. The Vercel project must not override the build command, or this step is skipped.
 
 ## Connecting Shopify
 

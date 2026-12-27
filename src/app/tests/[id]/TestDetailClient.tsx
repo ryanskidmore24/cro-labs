@@ -250,6 +250,8 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
                     <th className="text-right py-3 px-4">Added to cart</th>
                     <th className="text-right py-3 px-4">Bought</th>
                     <th className="text-right py-3 px-4">CVR</th>
+                    <th className="text-right py-3 px-4">Orders</th>
+                    <th className="text-right py-3 px-4">AOV</th>
                     <th className="text-right py-3 px-4">Revenue / visitor</th>
                     <th className="text-right py-3 px-4">Lift</th>
                     <th className="text-right py-3 px-4">Probability</th>
@@ -268,6 +270,8 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
                       <td className="py-3 px-4 text-right text-sm">{v.addedToCart.toLocaleString("en-US")}</td>
                       <td className="py-3 px-4 text-right text-sm">{v.purchasers.toLocaleString("en-US")}</td>
                       <td className="py-3 px-4 text-right text-sm font-medium">{(v.conversionRate * 100).toFixed(2)}%</td>
+                      <td className="py-3 px-4 text-right text-sm">{v.orders.toLocaleString("en-US")}</td>
+                      <td className="py-3 px-4 text-right text-sm">{v.orders > 0 ? v.aov.toFixed(2) : "—"}</td>
                       <td className="py-3 px-4 text-right text-sm">{v.orders > 0 ? v.revenuePerVisitor.toFixed(2) : "—"}</td>
                       <td className="py-3 px-4 text-right text-sm">
                         {v.bayesian ? (

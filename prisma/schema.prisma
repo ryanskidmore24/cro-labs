@@ -170,6 +170,7 @@ model Organization {
   adDays          AdDaily[]
   searchQueries   SearchQueryPage[]
   evidence        Evidence[]
+  ideas           RoadmapIdea[]
 
   @@map("organizations")
 }
@@ -280,6 +281,7 @@ model Test {
   hypotheses       Hypothesis[]
   events           TestEvent[]
   guardrailMetrics GuardrailMetric[]
+  idea             RoadmapIdea?
 
   @@index([organizationId])
   @@index([status])
@@ -629,4 +631,41 @@ model Evidence {
 
   @@index([organizationId, path])
   @@map("evidence")
+}
+
+enum IdeaStatus {
+  OPEN
+  TESTING
+  DONE
+  DISMISSED
+}
+
+/// Something to change about a page that loses more visitors than normal.
+/// The numbers behind it are worked out fresh each time; only the idea is stored.
+model RoadmapIdea {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  /// The page and step it is about, as made by src/lib/roadmap/opportunities.ts
+  opportunity    String
+  title          String
+  change         String
+  why            String
+  effort         EffortEstimate
+  /// Theme sections already on the store that it would use.
+  sections       String[]
+  /// Needs something the store's sections can't do.
+  newCode        Boolean        @default(false) @map("new_code")
+  /// Better done straight away than tested, such as a broken button.
+  directFix      Boolean        @default(false) @map("direct_fix")
+  status         IdeaStatus     @default(OPEN)
+  testId         String?        @unique @map("test_id") @db.Uuid
+  /// How much more the page would sell if the whole gap closed (0.2 = +20%), when the test was made.
+  gapLift        Float?         @map("gap_lift")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  test         Test?        @relation(fields: [testId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, opportunity])
+  @@map("roadmap_ideas")
 }

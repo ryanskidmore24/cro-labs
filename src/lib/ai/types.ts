@@ -457,50 +457,6 @@ export interface RevenueOpportunity {
   requiredActions: string[];
 }
 
-// ─── Natural Language Query ─────────────────────────────────────────────────
-
-export interface DataContext {
-  storeId: string;
-  storeName: string;
-  /** Recent GA4 metrics */
-  recentMetrics?: PageMetric[];
-  /** Device breakdown */
-  deviceBreakdown?: DeviceMetric[];
-  /** Traffic sources */
-  trafficSources?: TrafficSource[];
-  /** Funnel data */
-  funnelData?: FunnelStepResult[];
-  /** Active tests */
-  activeTests?: Array<{
-    id: string;
-    name: string;
-    status: string;
-    primaryKpi: string;
-    targetUrl: string;
-  }>;
-  /** Recent friction signals */
-  recentFrictionSignals?: FrictionSignalDetected[];
-  /** Store metrics */
-  storeMetrics?: StoreMetrics;
-}
-
-export interface QueryResponse {
-  /** Direct answer to the query */
-  answer: string;
-  /** Supporting data points */
-  supportingData: Array<{
-    metric: string;
-    value: string | number;
-    context?: string;
-  }>;
-  /** Related follow-up questions the user might want to ask */
-  suggestedFollowUps: string[];
-  /** Confidence in the answer */
-  confidence: "low" | "medium" | "high";
-  /** If the query couldn't be fully answered, explain why */
-  limitations?: string;
-}
-
 // ─── Test Suggestion ────────────────────────────────────────────────────────
 
 export interface TestSuggestion {

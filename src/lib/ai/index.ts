@@ -4,7 +4,6 @@ export {
   generateHypotheses,
   generateTestVariant,
   analyzeTestResults,
-  naturalLanguageQuery,
 } from "./claude-client";
 
 export {
@@ -76,10 +75,6 @@ export type {
   CorroboratedFinding,
   PrioritizedAction,
   RevenueOpportunity,
-
-  // Natural Language
-  DataContext,
-  QueryResponse,
 
   // Test Suggestions
   TestSuggestion,

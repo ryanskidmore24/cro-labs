@@ -1,9 +1,7 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { SourceError } from '@/lib/ads/types';
-import { CLAUDE_MODEL } from '@/lib/ai/models';
+import { askClaude } from '@/lib/ai/structured';
 import { fetchPublicPage, UnsafeUrlError } from '@/lib/net/safe-fetch';
 import { prisma } from '@/lib/prisma';
 
@@ -42,7 +40,7 @@ const decode = (text: string) =>
     return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
   });
 
-const plain = (html: string) => decode(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+export const plain = (html: string) => decode(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 /** Page text can hold a person's details, in a review for example. They are not needed here. */
 export const withoutContacts = (text: string) =>
@@ -70,43 +68,27 @@ export function checkedGaps(gaps: PromiseComparison['gaps'], adText: string[]): 
   return gaps.filter((g) => same(g.adQuote).length > 2 && ad.includes(same(g.adQuote))).slice(0, 3);
 }
 
-async function askClaude(ad: { headlines: string[]; bodies: string[] }, page: ReturnType<typeof firstImpression>): Promise<PromiseComparison> {
-  if (!process.env.ANTHROPIC_API_KEY) throw new SourceError('AI is not set up on this server yet.');
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-  let reply;
-  try {
-    reply = await client.beta.messages.parse({
-      model: CLAUDE_MODEL,
-      max_tokens: 8000,
-      system: SYSTEM,
-      // If the model declines, the API tries another one within the same request
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'medium', format: betaZodOutputFormat(Comparison) },
-      messages: [{
-        role: 'user',
-        content: `<ad>${JSON.stringify({ headlines: ad.headlines.slice(0, 20), texts: ad.bodies.slice(0, 20) })}</ad>\n<page>${JSON.stringify(page)}</page>`,
-      }],
-    });
-  } catch (err) {
-    console.error('Promise comparison failed:', err instanceof Error ? err.name : 'unknown');
-    throw new SourceError('The AI did not answer. Please try again in a few minutes.');
-  }
-  if (reply.stop_reason !== 'end_turn' || !reply.parsed_output) {
-    console.error(`Promise comparison stopped: ${reply.stop_reason}`);
-    throw new SourceError('The AI gave no usable answer for this ad. Please try again.');
-  }
-  return reply.parsed_output;
-}
-
 /** Where the ad's visitors land: the ad's own link if it leads to that page, or else the store's address. */
-async function addressOf(organizationId: string, link: string | null, path: string): Promise<string> {
+export async function addressOf(organizationId: string, link: string | null, path: string): Promise<string> {
   if (link && new URL(link).pathname === path) return link;
   const shopify = await prisma.integration.findUnique({ where: { organizationId_type: { organizationId, type: 'SHOPIFY' } }, select: { metadata: true } });
   const shop = (shopify?.metadata as { shop?: string } | null)?.shop;
   const origin = link ? new URL(link).origin : shop ? `https://${shop}` : null;
   if (!origin) throw new SourceError('Connect Shopify first, so that the page can be opened.');
   return new URL(path, origin).href;
+}
+
+/** A page's HTML as any visitor gets it, or a reason why it can't be read. */
+export async function openPage(address: string): Promise<string> {
+  let page;
+  try {
+    page = await fetchPublicPage(address);
+  } catch (err) {
+    throw new SourceError(err instanceof UnsafeUrlError ? err.message : 'The landing page could not be opened.');
+  }
+  if (page.locked) throw new SourceError('The store is behind a password, so its page cannot be read.');
+  if (page.status >= 400) throw new SourceError(`The landing page answered with error ${page.status}.`);
+  return page.html;
 }
 
 export async function comparePromise(organizationId: string, platform: string, adId: string, path: string, userId: string) {
@@ -116,17 +98,9 @@ export async function comparePromise(organizationId: string, platform: string, a
   }
 
   const address = await addressOf(organizationId, ad.link, path);
-  let page;
-  try {
-    page = await fetchPublicPage(address);
-  } catch (err) {
-    throw new SourceError(err instanceof UnsafeUrlError ? err.message : 'The landing page could not be opened.');
-  }
-  if (page.locked) throw new SourceError('The store is behind a password, so its page cannot be read.');
-  if (page.status >= 400) throw new SourceError(`The landing page answered with error ${page.status}.`);
-
-  const shown = firstImpression(page.html);
-  const result = await askClaude(ad, shown);
+  const shown = firstImpression(await openPage(address));
+  const words = { headlines: ad.headlines.slice(0, 20), texts: ad.bodies.slice(0, 20) };
+  const result = await askClaude(SYSTEM, `<ad>${JSON.stringify(words)}</ad>\n<page>${JSON.stringify(shown)}</page>`, Comparison, 8000);
   const detail = { ...result, gaps: checkedGaps(result.gaps, [...ad.headlines, ...ad.bodies]), headline: shown.headline || shown.title };
 
   // One guess per ad and page. A new one replaces the old one.
