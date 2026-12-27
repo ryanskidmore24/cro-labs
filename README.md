@@ -85,6 +85,10 @@ npx prisma migrate deploy
 The second migration makes integrations unique per account and type, and results unique per test and variant. If it stops
 because of duplicates, remove the older rows and run it again.
 
+On Vercel this is automatic. `scripts/prepare-deploy.mjs` runs before every build of the live site: it checks the settings
+and applies new migrations. If something is wrong the build stops, and the version that is live stays live. Previews never
+touch a database. The Vercel project must not override the build command, or this step is skipped.
+
 ## Connecting Shopify
 
 One Shopify app serves every store. Create it once in the [Dev Dashboard](https://dev.shopify.com/dashboard):

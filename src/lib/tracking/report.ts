@@ -30,6 +30,8 @@ export interface ReportRow {
   campaign: string | null;
   platform: string | null;
   sessions: number;
+  /** Different browsers. Someone who uses two devices counts twice. */
+  users: number;
   productViews: number;
   addsToCart: number;
   checkouts: number;
@@ -59,6 +61,7 @@ export function trafficReport(organizationId: string, view: View, since: Date): 
       MAX(s.utm_campaign) AS "campaign",
       MAX(s.platform) AS "platform",
       SUM(n_sessions)::int AS "sessions",
+      COUNT(DISTINCT s.visitor_id) FILTER (WHERE n_sessions = 1)::int AS "users",
       COUNT(*) FILTER (WHERE viewed)::int AS "productViews",
       COUNT(*) FILTER (WHERE added)::int AS "addsToCart",
       COUNT(*) FILTER (WHERE checkout)::int AS "checkouts",
@@ -73,6 +76,7 @@ export function trafficReport(organizationId: string, view: View, since: Date): 
 
 export interface Totals {
   sessions: number;
+  users: number;
   orders: number;
   /** Orders linked to a recorded session. */
   matched: number;
@@ -85,6 +89,7 @@ export async function trafficTotals(organizationId: string, since: Date): Promis
   const [totals] = await prisma.$queryRaw<Totals[]>`
     SELECT
       (SELECT COUNT(*)::int FROM sessions WHERE organization_id = ${org} AND started_at >= ${since}) AS "sessions",
+      (SELECT COUNT(DISTINCT visitor_id)::int FROM sessions WHERE organization_id = ${org} AND started_at >= ${since}) AS "users",
       COUNT(*)::int AS "orders",
       COUNT(s.id)::int AS "matched",
       COALESCE(SUM(o.total), 0)::float8 AS "revenue",
