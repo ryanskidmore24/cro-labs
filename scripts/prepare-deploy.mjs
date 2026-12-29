@@ -10,7 +10,7 @@ import { PrismaClient } from '@prisma/client';
 
 const REQUIRED = {
   DATABASE_URL: 'the database, through the connection pooler',
-  DIRECT_URL: 'the same database, without the pooler',
+  DIRECT_URL: 'the same database, without the pooler. A database added through Vercel fills in DATABASE_URL_UNPOOLED, which works too',
   JWT_SECRET: 'signs sign-ins. Create with: openssl rand -base64 48',
   TOKEN_ENCRYPTION_KEY: 'encrypts store connections. Create with: openssl rand -base64 32',
   NEXT_PUBLIC_APP_URL: 'the public address of this app, without a slash at the end',
@@ -40,6 +40,8 @@ function stop(lines) {
 
 async function main() {
   if (process.env.VERCEL_ENV !== 'production') return console.log('Not the live site: database left alone.');
+  // Vercel's own database connection calls it this
+  process.env.DIRECT_URL ||= process.env.DATABASE_URL_UNPOOLED ?? '';
   const problems = settingProblems(process.env);
   if (problems.length) stop(problems);
   if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
