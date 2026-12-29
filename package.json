@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run snippet:build && next build",
+    "build": "prisma generate && npm run snippet:build && next build",
     "vercel-build": "node scripts/prepare-deploy.mjs && npm run build",
     "start": "next start",
     "lint": "eslint",
