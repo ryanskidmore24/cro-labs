@@ -93,7 +93,7 @@ because of duplicates, remove the older rows and run it again.
 
 On Vercel this is automatic. `scripts/prepare-deploy.mjs` runs before every build of the live site: it checks the settings
 and applies new migrations. If something is wrong the build stops, and the version that is live stays live. Previews never
-touch a database. The Vercel project must not override the build command, or this step is skipped.
+touch a database. `vercel.json` sets this build command, and it outranks the one in the project's dashboard.
 
 ## Connecting Shopify
 
