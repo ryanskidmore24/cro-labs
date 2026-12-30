@@ -3,6 +3,7 @@ import { FlaskConical, CheckCircle2, ArrowRight } from "lucide-react";
 import NavBar from "@/components/shared/NavBar";
 import { PLANS, SELF_SERVE_PLANS } from "@/lib/billing/plans";
 import { CONTACT_EMAIL } from "@/lib/site";
+import { showLegal } from "@/lib/legal/details";
 
 const PLAN_KEYS = [...SELF_SERVE_PLANS, ...(CONTACT_EMAIL ? (["ENTERPRISE"] as const) : [])];
 
@@ -85,10 +86,16 @@ export default function PricingPage() {
       <footer className="border-t border-gray-100 py-10">
         <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-gray-600"><FlaskConical size={16} /><span className="text-sm font-medium">Conversion Path</span></div>
-          <div className="flex gap-6 text-sm text-gray-400">
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-gray-400">
             <Link href="/" className="hover:text-gray-600 transition-colors">Home</Link>
             {CONTACT_EMAIL && (
               <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-gray-600 transition-colors">Contact</a>
+            )}
+            {showLegal && (
+              <>
+                <Link href="/privacy" className="hover:text-gray-600 transition-colors">Privacy</Link>
+                <Link href="/terms" className="hover:text-gray-600 transition-colors">Terms</Link>
+              </>
             )}
             <Link href="/login" className="hover:text-gray-600 transition-colors">Sign in</Link>
           </div>

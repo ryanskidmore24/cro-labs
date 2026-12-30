@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { FlaskConical } from "lucide-react";
+import AgreeLine from "@/components/legal/AgreeLine";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -103,6 +104,7 @@ export default function SignupPage() {
                 className="w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
+            <AgreeLine button="Create free account" />
             <button
               type="submit"
               disabled={loading}
@@ -111,12 +113,6 @@ export default function SignupPage() {
               {loading ? "Creating account..." : "Create free account"}
             </button>
           </form>
-
-          <p className="text-center text-xs text-gray-400 mt-4">
-            By signing up you agree to our{" "}
-            <a href="#" className="underline">Terms</a> and{" "}
-            <a href="#" className="underline">Privacy Policy</a>.
-          </p>
 
           <p className="text-center text-xs text-gray-500 mt-3">
             Already have an account?{" "}

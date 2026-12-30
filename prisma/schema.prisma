@@ -273,6 +273,8 @@ model Test {
   updatedAt            DateTime        @updatedAt @map("updated_at")
   startedAt            DateTime?       @map("started_at")
   endedAt              DateTime?       @map("ended_at")
+  /// The results page as it was before old visitor data was deleted (src/lib/data/cleanup.ts). Null until then.
+  finalResults         Json?           @map("final_results")
 
   organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   owner            User?             @relation(fields: [ownerId], references: [id])

@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    // updateMany: Stripe also reports on accounts that were deleted, and an error would make it try again for days
     switch (event.type) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
         const plan = parsePlan(session.metadata?.plan);
         if (orgId && plan && session.subscription) {
           const sub = await stripe.subscriptions.retrieve(session.subscription as string);
-          await prisma.organization.update({
+          await prisma.organization.updateMany({
             where: { id: orgId },
             data: {
               plan,
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
         const orgId = sub.metadata?.orgId;
         if (orgId) {
           const isActive = sub.status === 'active' || sub.status === 'trialing';
-          await prisma.organization.update({
+          await prisma.organization.updateMany({
             where: { id: orgId },
             data: {
               subscriptionStatus: sub.status,

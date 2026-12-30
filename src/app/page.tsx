@@ -1,6 +1,7 @@
 import Link from "next/link";
 import NavBar from "@/components/shared/NavBar";
 import { CONTACT_EMAIL, SITE_URL } from "@/lib/site";
+import { showLegal } from "@/lib/legal/details";
 import { FlaskConical, Zap, BarChart3, Users, Code2, ArrowRight, Star } from "lucide-react";
 
 export default function LandingPage() {
@@ -124,10 +125,16 @@ export default function LandingPage() {
             <FlaskConical size={16} />
             <span className="text-sm font-medium">Conversion Path</span>
           </div>
-          <div className="flex gap-6 text-sm text-gray-400">
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-gray-400">
             <Link href="/pricing" className="hover:text-gray-600 transition-colors">Pricing</Link>
             {CONTACT_EMAIL && (
               <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-gray-600 transition-colors">Contact</a>
+            )}
+            {showLegal && (
+              <>
+                <Link href="/privacy" className="hover:text-gray-600 transition-colors">Privacy</Link>
+                <Link href="/terms" className="hover:text-gray-600 transition-colors">Terms</Link>
+              </>
             )}
             <Link href="/login" className="hover:text-gray-600 transition-colors">Sign in</Link>
           </div>
