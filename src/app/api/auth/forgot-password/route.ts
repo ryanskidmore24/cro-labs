@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { generateToken } from '@/lib/auth/tokens';
-import { sendPasswordResetEmail } from '@/lib/email';
+import { canSendEmail, sendPasswordResetEmail } from '@/lib/email';
 
 const Schema = z.object({ email: z.string().email() });
 
@@ -10,6 +10,11 @@ export async function POST(req: NextRequest) {
   const parsed = Schema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) {
     return NextResponse.json({ error: 'Valid email required.' }, { status: 400 });
+  }
+
+  // The same answer for every address, so it does not tell who has an account
+  if (process.env.NODE_ENV === 'production' && !canSendEmail()) {
+    return NextResponse.json({ error: 'Password resets by email are not set up on this site yet.' }, { status: 503 });
   }
 
   const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });

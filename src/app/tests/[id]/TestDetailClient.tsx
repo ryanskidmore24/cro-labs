@@ -112,7 +112,7 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
   return (
     <div>
       {/* Header */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
           <div className="flex items-center gap-2 text-sm text-gray-500 mb-1">
             <Link href="/tests" className="hover:text-blue-600">Tests</Link>
@@ -125,7 +125,7 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
             <span className="text-sm text-gray-500">{test.targetUrl}</span>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canEdit &&
             allowedActions(test.status).map((action) => {
               const { label, icon: Icon, className } = ACTIONS[action];
@@ -242,7 +242,7 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
                     : "Each visitor counts once. Lift and probability compare adds to cart. Connect Shopify to compare purchases instead."}
                 </p>
               </div>
-              <table className="w-full">
+              <div className="overflow-x-auto"><table className="w-full">
                 <thead>
                   <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-100">
                     <th className="text-left py-3 px-4">Variant</th>
@@ -286,7 +286,7 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 

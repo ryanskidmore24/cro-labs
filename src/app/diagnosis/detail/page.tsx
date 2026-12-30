@@ -127,12 +127,12 @@ export default async function DetailPage({ searchParams }: { searchParams: Promi
               {sources.some((s) => s.type === "SEARCH_CONSOLE" && s.ok) ? "Google reports no searches for this page." : <><Link href="/integrations" className="text-blue-600 hover:underline">Connect Search Console</Link> to see them.</>}
             </p>
           ) : (
-            <table className="w-full max-w-2xl text-sm">
+            <div className="overflow-x-auto"><table className="w-full max-w-2xl text-sm">
               <thead><tr className="border-b border-gray-100 text-left text-xs text-gray-500"><th className="py-2 font-medium">Search</th><th className="py-2 text-right font-medium">Clicks</th><th className="py-2 text-right font-medium">Times shown</th><th className="py-2 text-right font-medium">Average position</th></tr></thead>
               <tbody>{queries.map((q) => (
                 <tr key={q.query} className="border-b border-gray-50 tabular-nums"><td className="py-2 text-gray-900">{q.query}</td><td className="py-2 text-right">{count(q.clicks)}</td><td className="py-2 text-right">{count(q.impressions)}</td><td className="py-2 text-right">{q.position.toFixed(1)}</td></tr>
               ))}</tbody>
-            </table>
+            </table></div>
           )}
         </section>
       )}

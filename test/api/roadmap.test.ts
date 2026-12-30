@@ -196,6 +196,11 @@ describe('asking a question', () => {
     const sent = String(fetchMock.mock.calls[0][1].body);
     expect(sent).toContain('/products/bad');
     expect(sent).not.toContain('secret');
+    // The whole store, step by step, so a question about the cart can be answered
+    const { store: whole } = JSON.parse(JSON.parse(sent).messages[0].content.match(/<data>([^]*)<\/data>/)[1]);
+    expect(whole.visits).toBe(await prisma.session.count({ where: { organizationId: alice.orgId, startedAt: { gte: new Date(Date.now() - 29 * 86_400_000) } } }));
+    expect(whole.steps.map((s: { step: string }) => s.step)).toEqual(['viewed', 'added', 'checkout', 'ordered']);
+    expect(whole.steps[1].from).toBe(whole.steps[0].goOn);
     const { visitorId, shopifyId } = await prisma.order.findFirstOrThrow({ where: { organizationId: alice.orgId } });
     for (const id of [visitorId!, shopifyId]) expect(sent).not.toContain(id);
   });
