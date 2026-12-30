@@ -109,7 +109,7 @@ export default function InsightCard({
                     <p className="text-sm text-gray-800">{h.suggestedChange}</p>
                     <div className="flex items-center gap-3 mt-1.5">
                       <span className="text-xs text-green-600 font-medium">
-                        +{h.predictedLift.toFixed(1)}% predicted lift
+                        +{(h.predictedLift * 100).toFixed(1)}% predicted lift
                       </span>
                       <Badge variant="neutral" size="sm">
                         {h.effort} effort

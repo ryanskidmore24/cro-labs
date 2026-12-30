@@ -190,3 +190,26 @@ export async function getQueryTrends(
     position: row.position ?? 0,
   }));
 }
+
+export interface PageQueryRow {
+  page: string;
+  query: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+}
+
+/** The searches that led to each page. Google leaves out rare ones to protect the people who searched. */
+export async function getPageQueries(siteUrl: string, dateRange: DateRange, accessToken: string): Promise<PageQueryRow[]> {
+  const res = await getSearchConsoleClient(accessToken).searchanalytics.query({
+    siteUrl,
+    requestBody: { ...dateRange, dimensions: ["page", "query"], rowLimit: 10_000 },
+  });
+  return (SearchAnalyticsResponseSchema.parse(res.data).rows ?? []).map((row) => ({
+    page: row.keys?.[0] ?? "",
+    query: row.keys?.[1] ?? "",
+    clicks: row.clicks ?? 0,
+    impressions: row.impressions ?? 0,
+    position: row.position ?? 0,
+  }));
+}

@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { CLAUDE_MODEL } from "./models";
 import type {
   FrictionContext,
   Hypothesis,
@@ -6,8 +7,6 @@ import type {
   VariantChanges,
   TestResultData,
   ResultAnalysis,
-  DataContext,
-  QueryResponse,
 } from "./types";
 
 // ─── Client Setup ───────────────────────────────────────────────────────────
@@ -20,8 +19,10 @@ function getClient(): Anthropic {
   return new Anthropic({ apiKey });
 }
 
-const MODEL = "claude-sonnet-4-20250514";
-const MAX_TOKENS = 4096;
+// Includes the thinking that comes before the answer
+const MAX_TOKENS = 16_000;
+
+const percent = (share: number | null) => (share === null ? "not known" : `${(share * 100).toFixed(1)}%`);
 
 // ─── JSON Extraction Helper ─────────────────────────────────────────────────
 
@@ -191,33 +192,6 @@ Return a JSON object with:
 - followUpSuggestions: array of { title, description, rationale, predictedKpi, estimatedLift }
 - estimatedAnnualImpact: number (estimated annual revenue impact in dollars, positive or negative)`;
 
-const NL_QUERY_SYSTEM_PROMPT = `You are a CRO analytics assistant for an e-commerce optimization platform. You answer natural language questions about store performance, test results, friction signals, and optimization opportunities.
-
-## Capabilities:
-- Interpret and analyze GA4 metrics (traffic, conversions, bounce rates, session duration)
-- Analyze device-specific performance gaps
-- Evaluate traffic source quality and conversion rates
-- Identify underperforming pages and funnel steps
-- Summarize active test status and results
-- Explain friction signals and their business impact
-- Compare metrics across time periods, devices, and segments
-
-## Response Guidelines:
-- Lead with the direct answer to the question
-- Support with specific data points and numbers
-- Use plain language — avoid jargon unless the user's question uses it
-- When data is insufficient to answer fully, clearly state what's missing
-- Suggest related follow-up questions that would provide deeper insight
-- Round numbers appropriately (e.g., 12.3%, not 12.31415%)
-
-## Output Format:
-Return a JSON object with:
-- answer: string (direct, plain-language answer)
-- supportingData: array of { metric: string, value: string | number, context?: string }
-- suggestedFollowUps: string[] (2-3 relevant follow-up questions)
-- confidence: "low" | "medium" | "high"
-- limitations: string (optional, if data is incomplete)`;
-
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 /**
@@ -232,7 +206,7 @@ export async function generateHypotheses(
   const userMessage = buildHypothesisUserMessage(frictionData);
 
   const response = await client.messages.create({
-    model: MODEL,
+    model: CLAUDE_MODEL,
     max_tokens: MAX_TOKENS,
     system: HYPOTHESIS_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userMessage }],
@@ -291,7 +265,7 @@ ${truncatedHtml}
 Generate the DOM mutations needed to implement this hypothesis as an A/B test variant. Ensure changes are specific, reversible, and respect the brand identity.`;
 
   const response = await client.messages.create({
-    model: MODEL,
+    model: CLAUDE_MODEL,
     max_tokens: MAX_TOKENS,
     system: VARIANT_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userMessage }],
@@ -365,7 +339,7 @@ ${testData.guardrailResults
 Provide a thorough analysis of these results. Be specific about statistical confidence, practical significance, and business implications.`;
 
   const response = await client.messages.create({
-    model: MODEL,
+    model: CLAUDE_MODEL,
     max_tokens: MAX_TOKENS,
     system: RESULTS_ANALYSIS_SYSTEM_PROMPT,
     messages: [{ role: "user", content: userMessage }],
@@ -377,127 +351,6 @@ Provide a thorough analysis of these results. Be specific about statistical conf
     .join("");
 
   return extractJson<ResultAnalysis>(text);
-}
-
-/**
- * Handle natural language queries about store data, e.g.
- * "What page has the highest mobile drop-off?"
- */
-export async function naturalLanguageQuery(
-  query: string,
-  dataContext: DataContext
-): Promise<QueryResponse> {
-  const client = getClient();
-
-  const userMessage = `## User Question
-"${query}"
-
-## Available Data Context
-
-**Store:** ${dataContext.storeName} (${dataContext.storeId})
-
-${
-  dataContext.storeMetrics
-    ? `### Store Metrics
-- Total Sessions: ${dataContext.storeMetrics.totalSessions.toLocaleString()}
-- Total Revenue: $${dataContext.storeMetrics.totalRevenue.toLocaleString()}
-- Total Orders: ${dataContext.storeMetrics.totalOrders.toLocaleString()}
-- Conversion Rate: ${(dataContext.storeMetrics.conversionRate * 100).toFixed(2)}%
-- AOV: $${dataContext.storeMetrics.averageOrderValue.toFixed(2)}
-${dataContext.storeMetrics.returningCustomerRate != null ? `- Returning Customer Rate: ${(dataContext.storeMetrics.returningCustomerRate * 100).toFixed(1)}%` : ""}`
-    : ""
-}
-
-${
-  dataContext.recentMetrics && dataContext.recentMetrics.length > 0
-    ? `### Page Metrics (Top ${Math.min(dataContext.recentMetrics.length, 20)} pages)
-${dataContext.recentMetrics
-  .slice(0, 20)
-  .map(
-    (p) =>
-      `- ${p.pagePath}: ${p.pageViews.toLocaleString()} views, ${(p.bounceRate * 100).toFixed(1)}% bounce, ${p.avgSessionDuration.toFixed(0)}s avg duration, ${p.uniqueUsers.toLocaleString()} users`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.deviceBreakdown && dataContext.deviceBreakdown.length > 0
-    ? `### Device Breakdown
-${dataContext.deviceBreakdown
-  .map(
-    (d) =>
-      `- ${d.deviceCategory}: ${d.sessions.toLocaleString()} sessions, ${(d.conversionRate * 100).toFixed(2)}% CVR, ${(d.bounceRate * 100).toFixed(1)}% bounce`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.trafficSources && dataContext.trafficSources.length > 0
-    ? `### Traffic Sources (Top ${Math.min(dataContext.trafficSources.length, 10)})
-${dataContext.trafficSources
-  .slice(0, 10)
-  .map(
-    (t) =>
-      `- ${t.source}/${t.medium}: ${t.sessions.toLocaleString()} sessions, ${t.conversions.toLocaleString()} conversions, ${(t.bounceRate * 100).toFixed(1)}% bounce`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.funnelData && dataContext.funnelData.length > 0
-    ? `### Funnel Data
-${dataContext.funnelData
-  .map(
-    (f) =>
-      `- ${f.stepName} (${f.eventName}): ${f.activeUsers.toLocaleString()} users, ${(f.conversionRate * 100).toFixed(1)}% overall CVR, ${(f.dropoffRate * 100).toFixed(1)}% drop-off`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.activeTests && dataContext.activeTests.length > 0
-    ? `### Active Tests
-${dataContext.activeTests
-  .map(
-    (t) =>
-      `- ${t.name} (${t.status}): KPI=${t.primaryKpi}, URL=${t.targetUrl}`
-  )
-  .join("\n")}`
-    : ""
-}
-
-${
-  dataContext.recentFrictionSignals && dataContext.recentFrictionSignals.length > 0
-    ? `### Recent Friction Signals
-${dataContext.recentFrictionSignals
-  .slice(0, 10)
-  .map(
-    (f) =>
-      `- ${f.signalType} on ${f.pageUrl}: severity=${f.severity}, metric=${f.metric} (baseline: ${f.baseline})`
-  )
-  .join("\n")}`
-    : ""
-}
-
-Answer the user's question using the data above. If the data is insufficient, say so clearly and suggest what additional data would help.`;
-
-  const response = await client.messages.create({
-    model: MODEL,
-    max_tokens: MAX_TOKENS,
-    system: NL_QUERY_SYSTEM_PROMPT,
-    messages: [{ role: "user", content: userMessage }],
-  });
-
-  const text = response.content
-    .filter((block): block is Anthropic.TextBlock => block.type === "text")
-    .map((block) => block.text)
-    .join("");
-
-  return extractJson<QueryResponse>(text);
 }
 
 // ─── Message Builders ───────────────────────────────────────────────────────
@@ -546,32 +399,7 @@ ${data.deviceBreakdown
 ${data.smartEvents
   .map(
     (e) =>
-      `- ${e.eventType} on ${e.pageUrl}${e.selector ? ` (${e.selector})` : ""}: ${e.count} occurrences, ${e.affectedSessions} sessions affected`
-  )
-  .join("\n")}`);
-  }
-
-  if (data.heatmapData) {
-    const topClicks = data.heatmapData.clicks
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 10);
-
-    sections.push(`## Heatmap Data (${data.heatmapData.pageUrl})
-**Total Sessions:** ${data.heatmapData.totalSessions.toLocaleString()}
-
-### Top Click Areas
-${topClicks
-  .map(
-    (c) =>
-      `- (${c.x}, ${c.y})${c.selector ? ` [${c.selector}]` : ""}: ${c.count} clicks`
-  )
-  .join("\n")}
-
-### Scroll Depth
-${data.heatmapData.scrollDepth
-  .map(
-    (s) =>
-      `- ${s.depthPercent}%: ${s.usersReached.toLocaleString()} users (${(s.percentageOfTotal * 100).toFixed(1)}%)`
+      `- ${e.eventType} on ${e.pageUrl}: ${e.count} occurrences, ${e.affectedSessions} sessions affected`
   )
   .join("\n")}`);
   }
@@ -579,8 +407,7 @@ ${data.heatmapData.scrollDepth
   if (data.clarityMetrics) {
     sections.push(`## Clarity Dashboard Metrics
 - Sessions: ${data.clarityMetrics.totalSessions.toLocaleString()}
-- Bounce Rate: ${(data.clarityMetrics.bounceRate * 100).toFixed(1)}%
-- Avg Scroll Depth: ${(data.clarityMetrics.scrollDepthAvg * 100).toFixed(1)}%
+- Avg Scroll Depth: ${percent(data.clarityMetrics.scrollDepthAvg)}
 - Rage Clicks: ${data.clarityMetrics.rageClicks}
 - Dead Clicks: ${data.clarityMetrics.deadClicks}
 - Quick Backs: ${data.clarityMetrics.quickBacks}

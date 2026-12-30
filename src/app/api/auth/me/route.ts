@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionFromRequest } from '@/lib/auth/session';
+import { getMemberFromRequest } from '@/lib/auth/member';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(req: NextRequest) {
-  const session = await getSessionFromRequest(req);
+  const session = await getMemberFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     }),
     prisma.organization.findUnique({
       where: { id: session.orgId },
-      select: { id: true, name: true, slug: true, publicKey: true, plan: true },
+      select: { id: true, name: true, slug: true, publicKey: true, plan: true, subscriptionStatus: true, subscriptionPeriodEnd: true },
     }),
   ]);
 

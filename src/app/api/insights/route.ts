@@ -1,31 +1,31 @@
-import { prisma } from "@/lib/prisma";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { getMemberFromRequest, unauthorized } from '@/lib/auth/member';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const member = await getMemberFromRequest(req);
+  if (!member) return unauthorized();
+
   const signals = await prisma.frictionSignal.findMany({
-    where: { resolvedAt: null },
-    orderBy: [{ severity: "desc" }, { detectedAt: "desc" }],
+    where: { organizationId: member.orgId, resolvedAt: null },
+    orderBy: [{ severity: 'desc' }, { detectedAt: 'desc' }],
     take: 50,
   });
 
-  // Attach hypotheses for each signal
-  const signalIds = signals.map((s) => s.id);
   const hypotheses = await prisma.hypothesis.findMany({
     where: {
-      frictionSignal: { not: null },
-      evidenceData: {
-        path: ["signalId"],
-        array_contains: signalIds,
-      },
+      organizationId: member.orgId,
+      OR: signals.map((s) => ({ evidenceData: { path: ['signalId'], equals: s.id } })),
     },
+    orderBy: { createdAt: 'desc' },
   });
 
-  // For now, return signals as-is (hypotheses will be generated on demand)
   return NextResponse.json({
-    signals: signals.map((s) => ({
-      ...s,
-      detectedAt: s.detectedAt.toISOString(),
-      hypotheses: [],
+    signals: signals.map((signal) => ({
+      ...signal,
+      hypotheses: hypotheses
+        .filter((h) => (h.evidenceData as { signalId?: string } | null)?.signalId === signal.id)
+        .map(({ id, suggestedChange, predictedLift, effort }) => ({ id, suggestedChange, predictedLift, effort })),
     })),
   });
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   BarChart3,
   Search,
@@ -12,8 +13,25 @@ import {
   ExternalLink,
   Unplug,
   ChevronDown,
-  HelpCircle,
+  Megaphone,
 } from "lucide-react";
+
+interface Connection {
+  type: string;
+  enabled: boolean;
+  updatedAt: string;
+  metadata: { propertyId?: string; siteUrl?: string; projectId?: string; shop?: string; accountId?: string; accountName?: string };
+}
+
+/** Reasons a sign-in flow can come back with, in plain words. */
+const CONNECT_ERRORS: Record<string, string> = {
+  access_denied: "The connection was cancelled.",
+  invalid_state: "The connection expired or was started in another browser. Please try again.",
+  shopify_invalid_state: "The connection expired or was started in another browser. Please try again.",
+  shopify_invalid_shop: "Enter your store's myshopify.com address, for example your-store.myshopify.com.",
+  meta_not_configured: "Meta Ads is not set up on this server yet.",
+  shopify_not_configured: "Shopify is not set up on this server yet.",
+};
 
 interface IntegrationDef {
   type: string;
@@ -23,6 +41,8 @@ interface IntegrationDef {
   color: string;
   connectUrl?: string;
   oAuth?: boolean;
+  /** Set for ad platforms: after signing in, choose one account from the list. */
+  adPlatform?: "meta" | "google";
   fields?: { key: string; label: string; placeholder: string; help?: string }[];
   setupSteps?: { text: string; link?: { label: string; url: string } }[];
 }
@@ -51,55 +71,81 @@ const INTEGRATIONS: IntegrationDef[] = [
   {
     type: "CLARITY",
     name: "Microsoft Clarity",
-    description: "Heatmaps, session recordings, rage clicks, and scroll depth",
+    description: "How often visitors get stuck on each page: rage clicks, dead clicks and scroll depth",
     icon: MousePointerClick,
     color: "bg-purple-500",
     oAuth: false,
     fields: [
       { key: "projectId", label: "Project ID", placeholder: "e.g., abc123def456", help: "Clarity Dashboard → Settings → Overview" },
-      { key: "apiKey", label: "API Key", placeholder: "Your Clarity API key", help: "Clarity Dashboard → Settings → API Access → Generate key" },
+      { key: "apiKey", label: "API token", placeholder: "Your Clarity API token", help: "Clarity → Settings → Data Export → Generate new API token" },
     ],
     setupSteps: [
       { text: "Go to Clarity and sign in or create a free account", link: { label: "clarity.microsoft.com", url: "https://clarity.microsoft.com" } },
       { text: "Create a new project for your store and install the tracking snippet" },
       { text: "In your project, go to Settings → Overview and copy your Project ID" },
-      { text: "Go to Settings → API Access, generate an API key, and paste both below" },
+      { text: "Go to Settings → Data Export, generate a new API token, and paste both below" },
     ],
   },
   {
     type: "SHOPIFY",
     name: "Shopify",
-    description: "Order attribution, product data, and customer information",
+    description: "Orders and revenue, matched to the ad and session they came from",
     icon: ShoppingBag,
     color: "bg-green-600",
     connectUrl: "/api/auth/shopify",
     oAuth: true,
-    fields: [{ key: "shop", label: "Store Domain", placeholder: "e.g., your-store.myshopify.com" }],
+  },
+  {
+    type: "META_ADS",
+    name: "Meta Ads",
+    description: "Names, words, pictures and cost of your ads. Read only.",
+    icon: Megaphone,
+    color: "bg-blue-600",
+    connectUrl: "/api/auth/meta",
+    oAuth: true,
+    adPlatform: "meta",
+  },
+  {
+    type: "GOOGLE_ADS",
+    name: "Google Ads",
+    description: "Names, words and cost of your ads. This app only reads them.",
+    icon: Megaphone,
+    color: "bg-yellow-500",
+    connectUrl: "/api/auth/google?scope=ads",
+    oAuth: true,
+    adPlatform: "google",
   },
 ];
 
-export default function IntegrationsPage() {
-  const [connections, setConnections] = useState<Record<string, any>>({});
+function Integrations() {
+  const params = useSearchParams();
+  const connectError = params.get("error");
+  const [connections, setConnections] = useState<Record<string, Connection>>({});
   const [loading, setLoading] = useState(true);
-  const [testing, setTesting] = useState<string | null>(null);
   const [expandedForm, setExpandedForm] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(
+    connectError && (CONNECT_ERRORS[connectError] ?? "The connection failed. Please try again."),
+  );
 
-  useEffect(() => { fetchConnections(); }, []);
+  const loadConnections = useCallback(
+    () =>
+      fetch("/api/integrations")
+        .then((res) => res.json())
+        .then((data: { integrations: Connection[] }) =>
+          setConnections(Object.fromEntries(data.integrations.map((c) => [c.type, c]))),
+        )
+        .catch(() => setError("Your integrations could not be loaded."))
+        .finally(() => setLoading(false)),
+    [],
+  );
 
-  async function fetchConnections() {
-    try {
-      const res = await fetch("/api/integrations");
-      const data = await res.json();
-      const map: Record<string, any> = {};
-      for (const c of data.integrations || []) map[c.type] = c;
-      setConnections(map);
-    } catch (e) { console.error(e); }
-    setLoading(false);
-  }
+  useEffect(() => {
+    void loadConnections();
+  }, [loadConnections]);
 
-  async function handleConnect(integration: IntegrationDef) {
+  function handleConnect(integration: IntegrationDef) {
     if (!integration.oAuth) {
       setExpandedForm(expandedForm === integration.type ? null : integration.type);
       return;
@@ -110,43 +156,46 @@ export default function IntegrationsPage() {
       if (!shop) return;
       url.searchParams.set("shop", shop);
     }
-    url.searchParams.set("userId", "current");
-    window.location.href = url.toString();
+    window.location.assign(url);
+  }
+
+  /** Send a change and show the reason if it was refused. */
+  async function send(url: string, init: RequestInit): Promise<boolean> {
+    setError(null);
+    try {
+      const res = await fetch(url, init);
+      if (!res.ok) setError((await res.json()).error ?? "That change was refused.");
+      else await loadConnections();
+      return res.ok;
+    } catch {
+      setError("Something went wrong. Check your connection and try again.");
+      return false;
+    }
   }
 
   async function handleSaveManual(integration: IntegrationDef) {
     const metadata: Record<string, string> = {};
     for (const field of integration.fields || []) {
       const val = formValues[`${integration.type}.${field.key}`] || "";
-      if (!val.trim()) { alert(`Please enter your ${field.label}`); return; }
+      if (!val.trim()) { setError(`Please enter your ${field.label}.`); return; }
       metadata[field.key] = val.trim();
     }
     setSaving(true);
-    await fetch("/api/integrations", {
+    const saved = await send("/api/integrations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: integration.type, metadata }),
     });
     setSaving(false);
-    setExpandedForm(null);
-    setFormValues({});
-    await fetchConnections();
+    if (saved) {
+      setExpandedForm(null);
+      setFormValues({});
+    }
   }
 
   async function handleDisconnect(type: string) {
-    if (!confirm("Disconnect this integration?")) return;
-    await fetch(`/api/integrations?type=${type}`, { method: "DELETE" });
-    await fetchConnections();
-  }
-
-  async function handleTestConnection(type: string) {
-    setTesting(type);
-    try {
-      const res = await fetch(`/api/integrations/test?type=${type}`);
-      const data = await res.json();
-      alert(data.success ? "Connection successful!" : `Connection failed: ${data.error}`);
-    } catch { alert("Connection test failed"); }
-    setTesting(null);
+    if (!confirm(type.endsWith("_ADS") ? "Disconnect? The ads, costs and angles saved here are removed. Nothing changes in your ad account." : "Disconnect this integration?")) return;
+    await send(`/api/integrations?type=${type}`, { method: "DELETE" });
   }
 
   if (loading) return (
@@ -164,11 +213,19 @@ export default function IntegrationsPage() {
         </p>
       </div>
 
+      {error && (
+        <p role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {INTEGRATIONS.map((integration) => {
           const conn = connections[integration.type];
           const connected = !!conn?.enabled;
-          const isExpanded = expandedForm === integration.type;
+          const values: Record<string, string | undefined> = conn?.metadata ?? {};
+          // Google connects first, then asks which property or site to read
+          const needsSettings = connected && !!integration.fields?.some((f) => f.key !== "apiKey" && !values[f.key]);
+          const needsAccount = connected && !!integration.adPlatform && !values.accountId;
+          const isExpanded = expandedForm === integration.type || needsSettings || needsAccount;
           const Icon = integration.icon;
 
           return (
@@ -193,23 +250,25 @@ export default function IntegrationsPage() {
                 {connected && (
                   <div className="text-xs text-gray-500 mb-3 bg-gray-50 rounded p-2">
                     Connected {conn.updatedAt ? new Date(conn.updatedAt).toLocaleDateString() : ""}
-                    {conn.metadata?.propertyId && ` · Property: ${conn.metadata.propertyId}`}
-                    {conn.metadata?.shop && ` · Store: ${conn.metadata.shop}`}
-                    {conn.metadata?.projectId && ` · Project: ${conn.metadata.projectId}`}
+                    {conn.metadata.propertyId && ` · Property: ${conn.metadata.propertyId}`}
+                    {conn.metadata.siteUrl && ` · Site: ${conn.metadata.siteUrl}`}
+                    {conn.metadata.shop && ` · Store: ${conn.metadata.shop}`}
+                    {conn.metadata.projectId && ` · Project: ${conn.metadata.projectId}`}
+                    {conn.metadata.accountId && ` · Ad account: ${conn.metadata.accountName ?? conn.metadata.accountId}`}
                   </div>
                 )}
 
                 <div className="flex gap-2">
                   {connected ? (
                     <>
-                      <button
-                        onClick={() => handleTestConnection(integration.type)}
-                        disabled={testing === integration.type}
-                        className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-md hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        {testing === integration.type ? <Loader2 size={12} className="animate-spin" /> : <ExternalLink size={12} />}
-                        Test
-                      </button>
+                      {(integration.fields || integration.adPlatform) && (
+                        <button
+                          onClick={() => setExpandedForm(isExpanded ? null : integration.type)}
+                          className="px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-md hover:bg-gray-50"
+                        >
+                          {integration.adPlatform ? "Change ad account" : "Change settings"}
+                        </button>
+                      )}
                       <button
                         onClick={() => handleDisconnect(integration.type)}
                         className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-md hover:bg-red-50"
@@ -229,9 +288,17 @@ export default function IntegrationsPage() {
                 </div>
               </div>
 
-              {isExpanded && !connected && (
+              {isExpanded && connected && integration.adPlatform && (
+                <AdAccountPicker
+                  platform={integration.adPlatform}
+                  current={values.accountId}
+                  onSaved={() => { setExpandedForm(null); void loadConnections(); }}
+                />
+              )}
+
+              {isExpanded && !integration.adPlatform && (
                 <div className="border-t border-gray-100 bg-gray-50 p-5">
-                  {integration.setupSteps && (
+                  {!connected && integration.setupSteps && (
                     <div className="mb-4">
                       <p className="text-xs font-semibold text-gray-700 uppercase tracking-wide mb-2">How to connect</p>
                       <ol className="space-y-1.5">
@@ -261,9 +328,10 @@ export default function IntegrationsPage() {
                           )}
                         </label>
                         <input
-                          type="text"
-                          placeholder={field.placeholder}
-                          value={formValues[`${integration.type}.${field.key}`] || ""}
+                          type={field.key === "apiKey" ? "password" : "text"}
+                          autoComplete="off"
+                          placeholder={values[field.key] ?? field.placeholder}
+                          value={formValues[`${integration.type}.${field.key}`] ?? ""}
                           onChange={(e) => setFormValues((v) => ({ ...v, [`${integration.type}.${field.key}`]: e.target.value }))}
                           className="w-full px-3 py-2 text-sm border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                         />
@@ -277,7 +345,7 @@ export default function IntegrationsPage() {
                       className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
                     >
                       {saving ? <Loader2 size={14} className="animate-spin" /> : null}
-                      Save & Connect
+                      {connected ? "Save" : "Save & Connect"}
                     </button>
                     <button
                       onClick={() => setExpandedForm(null)}
@@ -293,5 +361,76 @@ export default function IntegrationsPage() {
         })}
       </div>
     </div>
+  );
+}
+
+function AdAccountPicker({ platform, current, onSaved }: { platform: "meta" | "google"; current?: string; onSaved: () => void }) {
+  const [accounts, setAccounts] = useState<Array<{ id: string; name: string; currency: string }> | null>(null);
+  const [chosen, setChosen] = useState(current ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let left = false;
+    fetch(`/api/ads/accounts?platform=${platform}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (left) return;
+        if (res.ok) setAccounts(data.accounts);
+        else setError(data.error ?? "The ad accounts could not be loaded.");
+      })
+      .catch(() => !left && setError("The ad accounts could not be loaded. Please try again."));
+    return () => { left = true; };
+  }, [platform]);
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    const res = await fetch("/api/ads/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform, accountId: chosen }),
+    }).catch(() => null);
+    setSaving(false);
+    if (res?.ok) onSaved();
+    else setError((await res?.json().catch(() => null))?.error ?? "That did not work. Please try again.");
+  }
+
+  return (
+    <div className="border-t border-gray-100 bg-gray-50 p-5">
+      {error && <p role="alert" className="mb-3 text-sm text-red-700">{error}</p>}
+      {!accounts && !error && <p className="text-sm text-gray-500">Loading your ad accounts…</p>}
+      {accounts?.length === 0 && <p className="text-sm text-gray-600">This sign-in has no ad account to read.</p>}
+      {accounts && accounts.length > 0 && (
+        <>
+          <label className="mb-1 block text-xs font-medium text-gray-700" htmlFor={`account-${platform}`}>Ad account to read</label>
+          <select
+            id={`account-${platform}`}
+            value={chosen}
+            onChange={(e) => setChosen(e.target.value)}
+            className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm"
+          >
+            <option value="" disabled>Choose the account for this store</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.id}, {a.currency})</option>)}
+          </select>
+          {current && chosen !== current && <p className="mt-2 text-xs text-gray-600">The ads, costs and angles from the current account will be removed here.</p>}
+          <button
+            onClick={save}
+            disabled={saving || !chosen || chosen === current}
+            className="mt-3 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {saving ? "Saving…" : "Read this account"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function IntegrationsPage() {
+  return (
+    <Suspense>
+      <Integrations />
+    </Suspense>
   );
 }

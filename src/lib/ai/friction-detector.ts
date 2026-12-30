@@ -1,12 +1,14 @@
 import { prisma } from "@/lib/prisma";
-import { IntegrationType, Severity, SignalType } from "@prisma/client";
+import { IntegrationType, Severity, SignalType, type Prisma } from "@prisma/client";
+import { v5 as uuidv5 } from "uuid";
 import {
   getIntegrationClient,
   type GA4Client,
   type SearchConsoleClient,
-  type ClarityClient,
 } from "@/lib/integrations";
 import { analyzeClarityData, analyzeGA4Data } from "./gemini-client";
+import { toInsightsInput } from "@/lib/integrations/clarity-client";
+import { claritySnapshot } from "@/lib/diagnosis/refresh";
 import { generateHypotheses } from "./claude-client";
 import type {
   DateRange,
@@ -14,7 +16,6 @@ import type {
   StoreMetrics,
   TestSuggestion,
   FrictionContext,
-  Hypothesis,
 } from "./types";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -237,15 +238,9 @@ export async function detectFrictionSignals(
 
   if (hasClarity) {
     try {
-      const clarityClient = (await getIntegrationClient(
-        IntegrationType.CLARITY,
-        storeId
-      )) as ClarityClient;
-
-      const [smartEvents, dashboardMetrics] = await Promise.all([
-        clarityClient.getSmartEvents(dateRange),
-        clarityClient.getDashboardMetrics(dateRange),
-      ]);
+      const snapshot = await claritySnapshot(storeId, { fetchIfMissing: true });
+      if (!snapshot) throw new Error("Clarity has not sent any data yet");
+      const { smartEvents, dashboardMetrics } = toInsightsInput(snapshot);
 
       // Detect rage clicks
       const rageClicks = smartEvents.filter(
@@ -263,20 +258,18 @@ export async function detectFrictionSignals(
 
         if (severity !== Severity.LOW) {
           signals.push({
-            id: `rage-click-${event.pageUrl}-${event.selector ?? "unknown"}`,
+            id: `rage-click-${event.pageUrl}`,
             pageUrl: event.pageUrl,
             signalType: SignalType.RAGE_CLICK,
             severity,
             metric: event.count,
             baseline: 0,
-            description: `Rage clicks detected on ${event.pageUrl}${event.selector ? ` (${event.selector})` : ""}: ${event.count} occurrences across ${event.affectedSessions} sessions`,
+            description: `Rage clicks detected on ${event.pageUrl}: ${event.count} occurrences across ${event.affectedSessions} sessions`,
             evidencePoints: [
               `Occurrences: ${event.count}`,
               `Affected sessions: ${event.affectedSessions}`,
               `Rate: ${(ratePerSession * 100).toFixed(2)}% of sessions`,
-              event.selector ? `Element: ${event.selector}` : "Element: unknown",
             ],
-            metadata: { selector: event.selector },
           });
         }
       }
@@ -297,26 +290,25 @@ export async function detectFrictionSignals(
 
         if (severity !== Severity.LOW) {
           signals.push({
-            id: `dead-click-${event.pageUrl}-${event.selector ?? "unknown"}`,
+            id: `dead-click-${event.pageUrl}`,
             pageUrl: event.pageUrl,
             signalType: SignalType.RAGE_CLICK, // Closest signal type
             severity,
             metric: event.count,
             baseline: 0,
-            description: `Dead clicks on ${event.pageUrl}${event.selector ? ` (${event.selector})` : ""}: ${event.count} clicks with no response`,
+            description: `Dead clicks on ${event.pageUrl}: ${event.count} clicks with no response`,
             evidencePoints: [
               `Occurrences: ${event.count}`,
               `Affected sessions: ${event.affectedSessions}`,
-              `Element: ${event.selector ?? "unknown"}`,
               "Users clicking non-interactive elements — possible design confusion",
             ],
-            metadata: { selector: event.selector, subtype: "dead_click" },
+            metadata: { subtype: "dead_click" },
           });
         }
       }
 
       // Detect low scroll depth from dashboard
-      if (dashboardMetrics.scrollDepthAvg < THRESHOLDS.scrollDepth.medium) {
+      if (dashboardMetrics.scrollDepthAvg !== null && dashboardMetrics.scrollDepthAvg < THRESHOLDS.scrollDepth.medium) {
         const severity = classifySeverity(
           dashboardMetrics.scrollDepthAvg,
           THRESHOLDS.scrollDepth,
@@ -439,7 +431,7 @@ export async function detectFrictionSignals(
   }
 
   // Persist signals to database
-  await persistSignals(signals);
+  await persistSignals(storeId, signals);
 
   return signals;
 }
@@ -659,41 +651,31 @@ function estimatePageSessions(
   }
 }
 
-async function persistSignals(
-  signals: FrictionSignalDetected[]
-): Promise<void> {
-  try {
-    await prisma.$transaction(
-      signals.map((signal) =>
-        prisma.frictionSignal.upsert({
-          where: { id: signal.id },
-          create: {
-            id: signal.id,
-            pageUrl: signal.pageUrl,
-            signalType: signal.signalType,
-            severity: signal.severity,
-            metric: signal.metric,
-            baseline: signal.baseline,
-            metadata: {
-              description: signal.description,
-              evidencePoints: signal.evidencePoints,
-              ...(signal.metadata ?? {}),
-            },
-          },
-          update: {
-            severity: signal.severity,
-            metric: signal.metric,
-            metadata: {
-              description: signal.description,
-              evidencePoints: signal.evidencePoints,
-              ...(signal.metadata ?? {}),
-            },
-          },
-        })
-      )
-    );
-  } catch (error) {
-    // Don't fail detection if persistence fails — signals are still returned
-    console.error("Failed to persist friction signals:", error);
-  }
+/**
+ * Save signals to the account they were found in. Finding the same problem again
+ * updates the saved one, so its id is derived from the account and the signal.
+ */
+export async function persistSignals(organizationId: string, signals: FrictionSignalDetected[]): Promise<void> {
+  await prisma.$transaction(
+    signals.map((signal) => {
+      const id = uuidv5(`${organizationId}:${signal.id}`, uuidv5.URL);
+      const data = {
+        severity: signal.severity,
+        metric: signal.metric,
+        baseline: signal.baseline,
+        detectedAt: new Date(),
+        resolvedAt: null,
+        metadata: {
+          ...signal.metadata,
+          description: signal.description,
+          evidencePoints: signal.evidencePoints,
+        } as Prisma.InputJsonObject,
+      };
+      return prisma.frictionSignal.upsert({
+        where: { id, organizationId },
+        update: data,
+        create: { id, organizationId, pageUrl: signal.pageUrl, signalType: signal.signalType, ...data },
+      });
+    }),
+  );
 }

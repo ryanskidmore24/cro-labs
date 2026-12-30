@@ -36,12 +36,24 @@ enum IntegrationType {
   SEARCH_CONSOLE
   CLARITY
   SHOPIFY
+  META_ADS
+  GOOGLE_ADS
+}
+
+enum EvidenceKind {
+  /// A person watched recordings and wrote down what happened.
+  RECORDINGS
+  /// A customer said it, in a review, survey or ticket.
+  CUSTOMERS
+  /// An AI model compared an ad with its page. A guess, never a fact.
+  AI
 }
 
 enum TestStatus {
   DRAFT
   QUEUED
   RUNNING
+  PAUSED
   COMPLETED
   SHIPPED
   ARCHIVED
@@ -93,6 +105,16 @@ enum EventType {
   CUSTOM
 }
 
+enum TrackedEventType {
+  PAGE_VIEW
+  SCROLL
+  PRODUCT_VIEW
+  VARIANT_SELECT
+  ADD_TO_CART
+  CHECKOUT_START
+  PURCHASE
+}
+
 enum AiModel {
   CLAUDE
   GEMINI
@@ -123,25 +145,32 @@ enum GuardrailOperator {
 // ─── Models ──────────────────────────────────────────────────────────────────
 
 model Organization {
-  id                     String    @id @default(uuid()) @db.Uuid
-  name                   String
-  slug                   String    @unique
-  publicKey              String    @unique @map("public_key")
-  plan                   OrgPlan   @default(FREE)
-  stripeCustomerId       String?   @unique @map("stripe_customer_id")
-  stripeSubscriptionId   String?   @unique @map("stripe_subscription_id")
-  subscriptionStatus     String?   @map("subscription_status")
-  subscriptionPeriodEnd  DateTime? @map("subscription_period_end")
-  createdAt              DateTime  @default(now()) @map("created_at")
-  updatedAt              DateTime  @updatedAt @map("updated_at")
+  id                    String    @id @default(uuid()) @db.Uuid
+  name                  String
+  slug                  String    @unique
+  publicKey             String    @unique @map("public_key")
+  plan                  OrgPlan   @default(FREE)
+  stripeCustomerId      String?   @unique @map("stripe_customer_id")
+  stripeSubscriptionId  String?   @unique @map("stripe_subscription_id")
+  subscriptionStatus    String?   @map("subscription_status")
+  subscriptionPeriodEnd DateTime? @map("subscription_period_end")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
 
   members         OrganizationMember[]
   tests           Test[]
   integrations    Integration[]
+  visitors        Visitor[]
+  orders          Order[]
   frictionSignals FrictionSignal[]
   auditLogs       AuditLog[]
   hypotheses      Hypothesis[]
   invites         OrgInvite[]
+  ads             Ad[]
+  adDays          AdDaily[]
+  searchQueries   SearchQueryPage[]
+  evidence        Evidence[]
+  ideas           RoadmapIdea[]
 
   @@map("organizations")
 }
@@ -180,20 +209,20 @@ model OrganizationMember {
 }
 
 model User {
-  id                        String    @id @default(uuid()) @db.Uuid
-  email                     String    @unique
-  name                      String?
-  role                      UserRole  @default(VIEWER)
-  avatar                    String?
-  passwordHash              String?   @map("password_hash")
-  emailVerified             Boolean   @default(false) @map("email_verified")
-  verificationToken         String?   @unique @map("verification_token")
+  id                         String    @id @default(uuid()) @db.Uuid
+  email                      String    @unique
+  name                       String?
+  role                       UserRole  @default(VIEWER)
+  avatar                     String?
+  passwordHash               String?   @map("password_hash")
+  emailVerified              Boolean   @default(false) @map("email_verified")
+  verificationToken          String?   @unique @map("verification_token")
   verificationTokenExpiresAt DateTime? @map("verification_token_expires_at")
-  resetToken                String?   @unique @map("reset_token")
-  resetTokenExpiresAt       DateTime? @map("reset_token_expires_at")
-  googleId                  String?   @unique @map("google_id")
-  createdAt                 DateTime  @default(now()) @map("created_at")
-  updatedAt                 DateTime  @updatedAt @map("updated_at")
+  resetToken                 String?   @unique @map("reset_token")
+  resetTokenExpiresAt        DateTime? @map("reset_token_expires_at")
+  googleId                   String?   @unique @map("google_id")
+  createdAt                  DateTime  @default(now()) @map("created_at")
+  updatedAt                  DateTime  @updatedAt @map("updated_at")
 
   memberships OrganizationMember[]
   tests       Test[]
@@ -206,7 +235,9 @@ model Integration {
   id             String          @id @default(uuid()) @db.Uuid
   organizationId String          @map("organization_id") @db.Uuid
   type           IntegrationType
+  /// Encrypted with src/lib/crypto/secrets.ts. Never store a plain token here.
   accessToken    String          @map("access_token")
+  /// Encrypted, same as accessToken.
   refreshToken   String?         @map("refresh_token")
   expiresAt      DateTime?       @map("expires_at")
   metadata       Json?
@@ -216,7 +247,7 @@ model Integration {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  @@index([organizationId])
+  @@unique([organizationId, type])
   @@index([type])
   @@map("integrations")
 }
@@ -250,6 +281,7 @@ model Test {
   hypotheses       Hypothesis[]
   events           TestEvent[]
   guardrailMetrics GuardrailMetric[]
+  idea             RoadmapIdea?
 
   @@index([organizationId])
   @@index([status])
@@ -282,7 +314,9 @@ model TestResult {
   id                   String   @id @default(uuid()) @db.Uuid
   testId               String   @map("test_id") @db.Uuid
   variantId            String   @map("variant_id") @db.Uuid
+  /// Unique visitors who saw this variant (not page loads).
   impressions          Int      @default(0)
+  /// Unique visitors who converted at least once (not conversion events).
   conversions          Int      @default(0)
   revenue              Float    @default(0)
   aov                  Float    @default(0)
@@ -297,7 +331,7 @@ model TestResult {
   test    Test    @relation(fields: [testId], references: [id], onDelete: Cascade)
   variant Variant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
-  @@index([testId])
+  @@unique([testId, variantId])
   @@index([variantId])
   @@index([computedAt])
   @@map("test_results")
@@ -367,7 +401,7 @@ model TestEvent {
   test    Test    @relation(fields: [testId], references: [id], onDelete: Cascade)
   variant Variant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
-  @@index([testId])
+  @@index([testId, eventType, variantId, visitorId])
   @@index([variantId])
   @@index([visitorId])
   @@index([sessionId])
@@ -408,4 +442,230 @@ model GuardrailMetric {
 
   @@index([testId])
   @@map("guardrail_metrics")
+}
+
+// ─── Storefront tracking. Holds no names, emails or addresses. ───────────────
+
+/// A browser that agreed to analytics. The id comes from the storefront script.
+model Visitor {
+  organizationId String   @map("organization_id") @db.Uuid
+  id             String
+  firstSeenAt    DateTime @default(now()) @map("first_seen_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sessions     Session[]
+
+  @@id([organizationId, id])
+  @@map("visitors")
+}
+
+/// One visit. How it started is written once and never changes.
+model Session {
+  organizationId String   @map("organization_id") @db.Uuid
+  id             String
+  visitorId      String   @map("visitor_id")
+  startedAt      DateTime @map("started_at")
+  lastSeenAt     DateTime @map("last_seen_at")
+  newVisitor     Boolean  @map("new_visitor")
+  device         String
+  landingPath    String   @map("landing_path")
+  referrer       String?
+  channel        String
+  /// The ad platform the visit came from: meta, google, tiktok or microsoft.
+  platform       String?
+  utmSource      String?  @map("utm_source")
+  utmMedium      String?  @map("utm_medium")
+  utmCampaign    String?  @map("utm_campaign")
+  utmContent     String?  @map("utm_content")
+  utmTerm        String?  @map("utm_term")
+  campaignId     String?  @map("campaign_id")
+  /// Meta ad set, or Google / TikTok ad group.
+  adGroupId      String?  @map("ad_group_id")
+  adId           String?  @map("ad_id")
+  placement      String?
+  matchType      String?  @map("match_type")
+  network        String?
+  /// Click IDs by name, such as gclid. Only kept when the visitor allows marketing.
+  clickIds       Json?    @map("click_ids")
+
+  visitor Visitor        @relation(fields: [organizationId, visitorId], references: [organizationId, id], onDelete: Cascade)
+  events  TrackedEvent[]
+
+  @@id([organizationId, id])
+  @@index([organizationId, startedAt])
+  @@index([organizationId, visitorId])
+  @@map("sessions")
+}
+
+model TrackedEvent {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  sessionId      String           @map("session_id")
+  visitorId      String           @map("visitor_id")
+  /// Made by the sender, so that a repeated delivery is stored once.
+  key            String
+  type           TrackedEventType
+  path           String?
+  /// Product handle, variant ID, scroll depth, order ID and similar.
+  data           Json?
+  occurredAt     DateTime         @map("occurred_at")
+
+  session Session @relation(fields: [organizationId, sessionId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, key])
+  @@index([organizationId, sessionId])
+  @@index([organizationId, visitorId, type])
+  @@map("tracked_events")
+}
+
+/// A Shopify order. Shopify is the only source of the amount.
+model Order {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  shop             String
+  shopifyId        String    @map("shopify_id")
+  name             String
+  placedAt         DateTime  @map("placed_at")
+  /// When Shopify last changed it. Older updates that arrive late are ignored.
+  shopifyUpdatedAt DateTime  @map("shopify_updated_at")
+  /// What the customer owes now: includes tax and shipping, less refunds and removed items.
+  total            Decimal   @db.Decimal(16, 3)
+  currency         String
+  financialStatus  String?   @map("financial_status")
+  cancelledAt      DateTime? @map("cancelled_at")
+  test             Boolean   @default(false)
+  visitorId        String?   @map("visitor_id")
+  sessionId        String?   @map("session_id")
+  /// From the cart, so the ad is known even if its session was never recorded.
+  adId             String?   @map("ad_id")
+  savedAt          DateTime  @default(now()) @map("saved_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, shopifyId])
+  @@index([organizationId, placedAt])
+  @@index([organizationId, visitorId])
+  @@index([organizationId, sessionId])
+  @@map("orders")
+}
+
+/// An ad as the ad platform describes it. Read only: nothing here is ever sent back.
+model Ad {
+  organizationId String   @map("organization_id") @db.Uuid
+  /// meta or google, matching Session.platform.
+  platform       String
+  /// The ID that arrives in the ad's link. Google Performance Max has no ads, so it is "campaign:<id>".
+  id             String
+  name           String?
+  status         String?
+  campaignId     String?  @map("campaign_id")
+  campaignName   String?  @map("campaign_name")
+  /// Meta ad set, or Google ad group.
+  adGroupId      String?  @map("ad_group_id")
+  adGroupName    String?  @map("ad_group_name")
+  headlines      String[]
+  bodies         String[]
+  imageUrl       String?  @map("image_url")
+  link           String?
+  /// Set by a person, to group small ads that make the same promise.
+  angle          String?
+  syncedAt       DateTime @updatedAt @map("synced_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, platform, id])
+  @@map("ads")
+}
+
+/// What one ad cost on one day, in the ad account's own currency and time zone.
+model AdDaily {
+  organizationId String   @map("organization_id") @db.Uuid
+  platform       String
+  adId           String   @map("ad_id")
+  date           DateTime @db.Date
+  spend          Decimal  @db.Decimal(16, 4)
+  impressions    Int
+  clicks         Int
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, platform, adId, date])
+  @@index([organizationId, date])
+  @@map("ad_daily")
+}
+
+/// Google searches that led to a page in the last 28 days. Totals only: Google does not say who searched.
+model SearchQueryPage {
+  organizationId String @map("organization_id") @db.Uuid
+  path           String
+  query          String
+  clicks         Int
+  impressions    Int
+  position       Float
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, path, query])
+  @@map("search_query_pages")
+}
+
+/// A reason that visitors leave a page which our own numbers cannot show.
+model Evidence {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  kind           EvidenceKind
+  /// The landing page it is about.
+  path           String
+  text           String
+  /// Recordings watched, or customers who said it.
+  sampleSize     Int          @map("sample_size")
+  url            String
+  /// Only for AI guesses: the ad that was compared, and the full comparison.
+  platform       String?
+  adId           String?      @map("ad_id")
+  detail         Json?
+  createdById    String?      @map("created_by_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, path])
+  @@map("evidence")
+}
+
+enum IdeaStatus {
+  OPEN
+  TESTING
+  DONE
+  DISMISSED
+}
+
+/// Something to change about a page that loses more visitors than normal.
+/// The numbers behind it are worked out fresh each time; only the idea is stored.
+model RoadmapIdea {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  /// The page and step it is about, as made by src/lib/roadmap/opportunities.ts
+  opportunity    String
+  title          String
+  change         String
+  why            String
+  effort         EffortEstimate
+  /// Theme sections already on the store that it would use.
+  sections       String[]
+  /// Needs something the store's sections can't do.
+  newCode        Boolean        @default(false) @map("new_code")
+  /// Better done straight away than tested, such as a broken button.
+  directFix      Boolean        @default(false) @map("direct_fix")
+  status         IdeaStatus     @default(OPEN)
+  testId         String?        @unique @map("test_id") @db.Uuid
+  /// How much more the page would sell if the whole gap closed (0.2 = +20%), when the test was made.
+  gapLift        Float?         @map("gap_lift")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  test         Test?        @relation(fields: [testId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, opportunity])
+  @@map("roadmap_ideas")
 }

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Built from snippets/ with `npm run snippet:build`
+    "public/**",
   ]),
 ]);
 

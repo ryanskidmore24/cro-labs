@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui";
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,6 +34,7 @@ export default function NewTestPage() {
   const router = useRouter();
   const [step, setStep] = useState<Step>(1);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<TestDraft>({
     name: "",
     targetUrl: "",
@@ -53,7 +53,7 @@ export default function NewTestPage() {
     setDraft((d) => ({ ...d, [field]: value }));
 
   const canProceed: Record<Step, boolean> = {
-    1: draft.name.length > 0 && draft.targetUrl.length > 0,
+    1: draft.name.trim().length > 0 && /^https?:\/\/\S+$/i.test(draft.targetUrl.trim()),
     2: draft.change.length > 0 && draft.outcome.length > 0,
     3: true,
     4: true,
@@ -61,14 +61,15 @@ export default function NewTestPage() {
 
   const handleSave = async (openBuilder: boolean) => {
     setSaving(true);
+    setError(null);
     try {
-      const hypothesis = `We believe that ${draft.change} will ${draft.outcome} because ${draft.reasoning}, measured by ${draft.primaryKpi}${draft.guardrails ? ` with ${draft.guardrails} held flat` : ""}.`;
+      const hypothesis = `We believe that ${draft.change} will ${draft.outcome} ${draft.reasoning ? `because ${draft.reasoning}, ` : ""}measured by ${draft.primaryKpi}${draft.guardrails ? ` with ${draft.guardrails} held flat` : ""}.`;
       const res = await fetch("/api/tests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: draft.name,
-          targetUrl: draft.targetUrl,
+          targetUrl: draft.targetUrl.trim(),
           description: draft.description,
           hypothesis,
           primaryKpi: draft.primaryKpi,
@@ -78,13 +79,20 @@ export default function NewTestPage() {
         }),
       });
       const data = await res.json();
+      if (!res.ok) {
+        // Validation errors come back as a list
+        const detail = Array.isArray(data.error) ? data.error.map((e: { message: string }) => e.message).join(". ") : data.error;
+        setError(detail || "The test could not be created.");
+        setSaving(false);
+        return;
+      }
       if (openBuilder) {
-        router.push(`/builder?testId=${data.id}&url=${encodeURIComponent(draft.targetUrl)}`);
+        router.push(`/builder?testId=${data.id}&url=${encodeURIComponent(data.targetUrl)}`);
       } else {
         router.push(`/tests/${data.id}`);
       }
-    } catch (e) {
-      console.error(e);
+    } catch {
+      setError("The test could not be created. Check your connection and try again.");
       setSaving(false);
     }
   };
@@ -330,6 +338,8 @@ export default function NewTestPage() {
             </div>
           </div>
         )}
+
+        {error && <p role="alert" className="mt-6 text-sm text-red-600">{error}</p>}
 
         {/* Navigation */}
         <div className="flex items-center justify-between mt-8 pt-4 border-t border-gray-100">

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { stripe } from '@/lib/billing/stripe';
+import { OrgPlan } from '@prisma/client';
+import { currentPeriodEnd, planOf, stripe } from '@/lib/billing/stripe';
 import { prisma } from '@/lib/prisma';
 import type Stripe from 'stripe';
+
+function parsePlan(value: string | undefined): OrgPlan | null {
+  return value && value in OrgPlan ? (value as OrgPlan) : null;
+}
 
 export async function POST(req: NextRequest) {
   const body = await req.text();
@@ -11,8 +16,8 @@ export async function POST(req: NextRequest) {
   let event: Stripe.Event;
   try {
     event = stripe.webhooks.constructEvent(body, sig, webhookSecret);
-  } catch (err: any) {
-    console.error('Webhook signature verification failed:', err.message);
+  } catch (err) {
+    console.error('Webhook signature verification failed:', err instanceof Error ? err.message : err);
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 
@@ -21,16 +26,16 @@ export async function POST(req: NextRequest) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
         const orgId = session.metadata?.orgId;
-        const plan = session.metadata?.plan;
+        const plan = parsePlan(session.metadata?.plan);
         if (orgId && plan && session.subscription) {
           const sub = await stripe.subscriptions.retrieve(session.subscription as string);
           await prisma.organization.update({
             where: { id: orgId },
             data: {
-              plan: plan as any,
+              plan,
               stripeSubscriptionId: sub.id,
               subscriptionStatus: sub.status,
-              subscriptionPeriodEnd: new Date((sub as any).current_period_end * 1000),
+              subscriptionPeriodEnd: currentPeriodEnd(sub),
             },
           });
         }
@@ -47,8 +52,8 @@ export async function POST(req: NextRequest) {
             where: { id: orgId },
             data: {
               subscriptionStatus: sub.status,
-              subscriptionPeriodEnd: new Date((sub as any).current_period_end * 1000),
-              plan: isActive ? (sub.metadata?.plan as any ?? 'FREE') : 'FREE',
+              subscriptionPeriodEnd: currentPeriodEnd(sub),
+              plan: isActive ? (planOf(sub) ?? parsePlan(sub.metadata?.plan) ?? 'FREE') : 'FREE',
             },
           });
         }

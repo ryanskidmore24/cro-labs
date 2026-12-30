@@ -1,501 +1,197 @@
-import { z } from "zod";
+import { prisma } from '@/lib/prisma';
+import { readTokens, saveIntegration } from './store';
+import type { ShopifyOrder } from '@/lib/tracking/orders';
 
-// ─── Types ──────────────────────────────────────────────────────────────────
+/** Shopify supports each version for a year. Check the release notes before raising it. */
+const API_VERSION = '2026-10';
 
-export interface DateRange {
-  startDate: string; // YYYY-MM-DD
-  endDate: string;
+/** Orders only. No customer scope: nothing here needs names, emails or addresses. */
+export const SHOPIFY_SCOPES = ['read_orders'];
+
+export class ShopifyError extends Error {}
+
+const RECONNECT = 'Shopify no longer accepts this connection. Disconnect Shopify under Integrations, then connect it again.';
+
+interface TokenReply {
+  access_token: string;
+  scope: string;
+  expires_in?: number;
+  refresh_token?: string;
 }
 
-export interface ShopifyLineItem {
-  id: number;
-  productId: number;
-  variantId: number;
-  title: string;
-  quantity: number;
-  price: string;
-  sku: string;
-}
-
-export interface ShopifyOrder {
-  id: number;
-  name: string; // e.g. "#1001"
-  email: string;
-  createdAt: string;
-  totalPrice: string;
-  subtotalPrice: string;
-  currency: string;
-  financialStatus: string;
-  fulfillmentStatus: string | null;
-  lineItems: ShopifyLineItem[];
-  customerId: number | null;
-  landingPage: string | null;
-  referringSite: string | null;
-  tags: string;
-  note: string | null;
-  browserIp: string | null;
-}
-
-export interface ShopifyProduct {
-  id: number;
-  title: string;
-  handle: string;
-  status: string;
-  productType: string;
-  variants: {
-    id: number;
-    title: string;
-    price: string;
-    sku: string;
-    inventoryQuantity: number;
-  }[];
-  images: { id: number; src: string }[];
-}
-
-export interface ShopifyCustomer {
-  id: number;
-  email: string;
-  firstName: string;
-  lastName: string;
-  ordersCount: number;
-  totalSpent: string;
-  createdAt: string;
-  tags: string;
-}
-
-export interface OrderListParams {
-  limit?: number;
-  sinceId?: number;
-  status?: "open" | "closed" | "cancelled" | "any";
-  financialStatus?: string;
-  fulfillmentStatus?: string;
-  fields?: string;
-}
-
-export interface CustomerListParams {
-  limit?: number;
-  sinceId?: number;
-  fields?: string;
-}
-
-/** A test exposure event used for order attribution */
-export interface TestExposureEvent {
-  visitorId: string;
-  sessionId: string;
-  variantId: string;
-  testId: string;
-  timestamp: string;
-  pageUrl?: string;
-  browserIp?: string;
-  email?: string;
-}
-
-export interface AttributedOrder {
-  order: ShopifyOrder;
-  matchedExposure: TestExposureEvent;
-  matchType: "email" | "ip" | "session";
-  confidence: "high" | "medium" | "low";
-}
-
-// ─── Zod Schemas ────────────────────────────────────────────────────────────
-
-const LineItemSchema = z.object({
-  id: z.number(),
-  product_id: z.number().nullable().optional(),
-  variant_id: z.number().nullable().optional(),
-  title: z.string(),
-  quantity: z.number(),
-  price: z.string(),
-  sku: z.string().nullable().optional(),
-});
-
-const OrderSchema = z.object({
-  id: z.number(),
-  name: z.string(),
-  email: z.string().nullable().optional(),
-  created_at: z.string(),
-  total_price: z.string(),
-  subtotal_price: z.string(),
-  currency: z.string(),
-  financial_status: z.string(),
-  fulfillment_status: z.string().nullable(),
-  line_items: z.array(LineItemSchema),
-  customer: z
-    .object({ id: z.number() })
-    .nullable()
-    .optional(),
-  landing_site: z.string().nullable().optional(),
-  referring_site: z.string().nullable().optional(),
-  tags: z.string().optional(),
-  note: z.string().nullable().optional(),
-  browser_ip: z.string().nullable().optional(),
-});
-
-const OrdersResponseSchema = z.object({
-  orders: z.array(OrderSchema),
-});
-
-const SingleOrderResponseSchema = z.object({
-  order: OrderSchema,
-});
-
-const ProductVariantSchema = z.object({
-  id: z.number(),
-  title: z.string(),
-  price: z.string(),
-  sku: z.string().nullable().optional(),
-  inventory_quantity: z.number().optional(),
-});
-
-const ProductSchema = z.object({
-  id: z.number(),
-  title: z.string(),
-  handle: z.string(),
-  status: z.string(),
-  product_type: z.string().optional(),
-  variants: z.array(ProductVariantSchema),
-  images: z.array(z.object({ id: z.number(), src: z.string() })).optional(),
-});
-
-const ProductsResponseSchema = z.object({
-  products: z.array(ProductSchema),
-});
-
-const CustomerSchema = z.object({
-  id: z.number(),
-  email: z.string().nullable().optional(),
-  first_name: z.string().nullable().optional(),
-  last_name: z.string().nullable().optional(),
-  orders_count: z.number(),
-  total_spent: z.string(),
-  created_at: z.string(),
-  tags: z.string().optional(),
-});
-
-const CustomersResponseSchema = z.object({
-  customers: z.array(CustomerSchema),
-});
-
-// ─── Internal Helpers ───────────────────────────────────────────────────────
-
-const SHOPIFY_API_VERSION = "2024-01";
-
-async function shopifyRequest<T>(
-  shop: string,
-  accessToken: string,
-  path: string,
-  schema: z.ZodType<T>,
-  params?: Record<string, string>
-): Promise<T> {
-  const url = new URL(
-    `https://${shop}/admin/api/${SHOPIFY_API_VERSION}${path}`
-  );
-
-  if (params) {
-    for (const [key, value] of Object.entries(params)) {
-      url.searchParams.set(key, value);
-    }
-  }
-
-  const res = await fetch(url.toString(), {
-    headers: {
-      "X-Shopify-Access-Token": accessToken,
-      "Content-Type": "application/json",
-      "Accept": "application/json",
-    },
+async function requestToken(shop: string, params: Record<string, string>) {
+  const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: new URLSearchParams({
+      client_id: process.env.SHOPIFY_API_KEY ?? '',
+      client_secret: process.env.SHOPIFY_API_SECRET ?? '',
+      ...params,
+    }),
+    signal: AbortSignal.timeout(10_000),
   });
-
   if (!res.ok) {
-    const errorText = await res.text().catch(() => "Unknown error");
-    throw new Error(`Shopify API error ${res.status}: ${errorText}`);
+    console.error(`Shopify token request failed with status ${res.status}`);
+    // 4xx means the code or refresh token itself was refused. Anything else may work later.
+    throw new ShopifyError(res.status < 500 ? RECONNECT : 'Shopify did not answer. Please try again in a few minutes.');
   }
-
-  const data = await res.json();
-  return schema.parse(data);
-}
-
-function mapOrder(raw: z.infer<typeof OrderSchema>): ShopifyOrder {
+  const token = (await res.json()) as TokenReply;
   return {
-    id: raw.id,
-    name: raw.name,
-    email: raw.email ?? "",
-    createdAt: raw.created_at,
-    totalPrice: raw.total_price,
-    subtotalPrice: raw.subtotal_price,
-    currency: raw.currency,
-    financialStatus: raw.financial_status,
-    fulfillmentStatus: raw.fulfillment_status,
-    lineItems: raw.line_items.map((li) => ({
-      id: li.id,
-      productId: li.product_id ?? 0,
-      variantId: li.variant_id ?? 0,
-      title: li.title,
-      quantity: li.quantity,
-      price: li.price,
-      sku: li.sku ?? "",
-    })),
-    customerId: raw.customer?.id ?? null,
-    landingPage: raw.landing_site ?? null,
-    referringSite: raw.referring_site ?? null,
-    tags: raw.tags ?? "",
-    note: raw.note ?? null,
-    browserIp: raw.browser_ip ?? null,
+    scope: token.scope,
+    tokens: {
+      accessToken: token.access_token,
+      refreshToken: token.refresh_token ?? null,
+      expiresAt: token.expires_in ? new Date(Date.now() + token.expires_in * 1000) : null,
+    },
   };
 }
 
-// ─── Public API ─────────────────────────────────────────────────────────────
+/** `expiring` asks for a one-hour token plus a refresh token, which Shopify requires from new apps. */
+export const exchangeCode = (shop: string, code: string) => requestToken(shop, { code, expiring: '1' });
 
-/**
- * Fetch orders within a date range, with optional filters.
- */
-export async function getOrders(
-  shop: string,
-  accessToken: string,
-  dateRange: DateRange,
-  params?: OrderListParams
-): Promise<ShopifyOrder[]> {
-  const queryParams: Record<string, string> = {
-    created_at_min: `${dateRange.startDate}T00:00:00Z`,
-    created_at_max: `${dateRange.endDate}T23:59:59Z`,
-    limit: String(params?.limit ?? 250),
-    status: params?.status ?? "any",
+export interface ShopifyAccess {
+  shop: string;
+  accessToken: string;
+}
+
+/** The account's store and a token that works now, or null if Shopify is not connected. */
+export async function getShopifyAccess(organizationId: string): Promise<ShopifyAccess | null> {
+  const where = { organizationId_type: { organizationId, type: 'SHOPIFY' as const } };
+  const read = async (db: Pick<typeof prisma, 'integration'>) => {
+    const row = await db.integration.findUnique({ where });
+    const shop = (row?.metadata as { shop?: string } | null)?.shop;
+    if (!row?.enabled || !shop) return null;
+    const fresh = !row.expiresAt || row.expiresAt.getTime() > Date.now() + 5 * 60_000;
+    return { shop, fresh, ...readTokens(row) };
   };
 
-  if (params?.sinceId) queryParams.since_id = String(params.sinceId);
-  if (params?.financialStatus)
-    queryParams.financial_status = params.financialStatus;
-  if (params?.fulfillmentStatus)
-    queryParams.fulfillment_status = params.fulfillmentStatus;
-  if (params?.fields) queryParams.fields = params.fields;
+  const current = await read(prisma);
+  if (!current || current.fresh) return current && { shop: current.shop, accessToken: current.accessToken };
 
-  const data = await shopifyRequest(
-    shop,
-    accessToken,
-    "/orders.json",
-    OrdersResponseSchema,
-    queryParams
+  // A refresh token is replaced each time it is used, so only one request at a time may use it.
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`shopify-token:${organizationId}`}))`;
+      const latest = await read(tx);
+      if (!latest) return null;
+      if (latest.fresh) return { shop: latest.shop, accessToken: latest.accessToken };
+      if (!latest.refreshToken) throw new ShopifyError(RECONNECT);
+      const { tokens } = await requestToken(latest.shop, { grant_type: 'refresh_token', refresh_token: latest.refreshToken });
+      await saveIntegration(organizationId, 'SHOPIFY', tokens, undefined, tx);
+      return { shop: latest.shop, accessToken: tokens.accessToken };
+    },
+    { timeout: 20_000, maxWait: 15_000 },
   );
-
-  return data.orders.map(mapOrder);
 }
 
-/**
- * Fetch a single order by ID.
- */
-export async function getOrderById(
-  shop: string,
-  accessToken: string,
-  orderId: number
-): Promise<ShopifyOrder> {
-  const data = await shopifyRequest(
-    shop,
-    accessToken,
-    `/orders/${orderId}.json`,
-    SingleOrderResponseSchema
-  );
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  return mapOrder(data.order);
-}
-
-/**
- * Fetch the product catalog.
- */
-export async function getProducts(
-  shop: string,
-  accessToken: string
-): Promise<ShopifyProduct[]> {
-  const data = await shopifyRequest(
-    shop,
-    accessToken,
-    "/products.json",
-    ProductsResponseSchema,
-    { limit: "250" }
-  );
-
-  return data.products.map((p) => ({
-    id: p.id,
-    title: p.title,
-    handle: p.handle,
-    status: p.status,
-    productType: p.product_type ?? "",
-    variants: p.variants.map((v) => ({
-      id: v.id,
-      title: v.title,
-      price: v.price,
-      sku: v.sku ?? "",
-      inventoryQuantity: v.inventory_quantity ?? 0,
-    })),
-    images: (p.images ?? []).map((img) => ({ id: img.id, src: img.src })),
-  }));
-}
-
-/**
- * Fetch customer data with optional filters.
- */
-export async function getCustomers(
-  shop: string,
-  accessToken: string,
-  params?: CustomerListParams
-): Promise<ShopifyCustomer[]> {
-  const queryParams: Record<string, string> = {
-    limit: String(params?.limit ?? 250),
-  };
-
-  if (params?.sinceId) queryParams.since_id = String(params.sinceId);
-  if (params?.fields) queryParams.fields = params.fields;
-
-  const data = await shopifyRequest(
-    shop,
-    accessToken,
-    "/customers.json",
-    CustomersResponseSchema,
-    queryParams
-  );
-
-  return data.customers.map((c) => ({
-    id: c.id,
-    email: c.email ?? "",
-    firstName: c.first_name ?? "",
-    lastName: c.last_name ?? "",
-    ordersCount: c.orders_count,
-    totalSpent: c.total_spent,
-    createdAt: c.created_at,
-    tags: c.tags ?? "",
-  }));
-}
-
-/**
- * 1:1 order attribution: match Shopify orders to A/B test exposure events.
- *
- * Matching priority:
- * 1. Email match (high confidence)
- * 2. IP + time window match (medium confidence)
- * 3. Session-based heuristic (low confidence)
- */
-export function matchOrdersToVariant(
-  orders: ShopifyOrder[],
-  testExposures: TestExposureEvent[]
-): AttributedOrder[] {
-  const attributedOrders: AttributedOrder[] = [];
-
-  // Build lookup indexes for faster matching
-  const exposuresByEmail = new Map<string, TestExposureEvent[]>();
-  const exposuresByIp = new Map<string, TestExposureEvent[]>();
-
-  for (const exposure of testExposures) {
-    if (exposure.email) {
-      const key = exposure.email.toLowerCase();
-      const existing = exposuresByEmail.get(key) ?? [];
-      existing.push(exposure);
-      exposuresByEmail.set(key, existing);
-    }
-    if (exposure.browserIp) {
-      const existing = exposuresByIp.get(exposure.browserIp) ?? [];
-      existing.push(exposure);
-      exposuresByIp.set(exposure.browserIp, existing);
-    }
-  }
-
-  for (const order of orders) {
-    // 1. Try email match (highest confidence)
-    if (order.email) {
-      const emailExposures = exposuresByEmail.get(
-        order.email.toLowerCase()
-      );
-      if (emailExposures) {
-        const match = findClosestExposure(emailExposures, order.createdAt);
-        if (match) {
-          attributedOrders.push({
-            order,
-            matchedExposure: match,
-            matchType: "email",
-            confidence: "high",
-          });
-          continue;
-        }
-      }
-    }
-
-    // 2. Try IP match within a 24-hour window (medium confidence)
-    if (order.browserIp) {
-      const ipExposures = exposuresByIp.get(order.browserIp);
-      if (ipExposures) {
-        const match = findClosestExposure(
-          ipExposures,
-          order.createdAt,
-          24 * 60 * 60 * 1000 // 24 hours
-        );
-        if (match) {
-          attributedOrders.push({
-            order,
-            matchedExposure: match,
-            matchType: "ip",
-            confidence: "medium",
-          });
-          continue;
-        }
-      }
-    }
-
-    // 3. Session-based fallback: landing page URL contains test variant info
-    // This is a heuristic -- low confidence
-    const sessionMatch = testExposures.find((exposure) => {
-      if (!order.landingPage || !exposure.pageUrl) return false;
-      const orderTime = new Date(order.createdAt).getTime();
-      const exposureTime = new Date(exposure.timestamp).getTime();
-      const withinWindow =
-        orderTime >= exposureTime &&
-        orderTime - exposureTime < 7 * 24 * 60 * 60 * 1000; // 7 day window
-
-      return (
-        withinWindow &&
-        order.landingPage.includes(
-          new URL(exposure.pageUrl, "https://placeholder.com").pathname
-        )
-      );
+async function graphql<T>({ shop, accessToken }: ShopifyAccess, query: string, variables: object): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(`https://${shop}/admin/api/${API_VERSION}/graphql.json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': accessToken },
+      body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(20_000),
     });
+    if (res.status === 401) throw new ShopifyError(RECONNECT);
 
-    if (sessionMatch) {
-      attributedOrders.push({
-        order,
-        matchedExposure: sessionMatch,
-        matchType: "session",
-        confidence: "low",
+    const body = (await res.json().catch(() => ({}))) as {
+      data?: T;
+      errors?: Array<{ message: string; extensions?: { code?: string } }>;
+    };
+    const codes = Array.isArray(body.errors) ? body.errors.map((e) => e.extensions?.code) : [];
+    if (res.ok && body.data && codes.length === 0) return body.data;
+    if (codes.includes('ACCESS_DENIED')) {
+      throw new ShopifyError(
+        'Shopify refused access to orders. In the Dev Dashboard, open your app, then Settings → Access requests, and turn on protected customer data access.',
+      );
+    }
+    const busy = codes.includes('THROTTLED') || res.status === 429 || res.status >= 500;
+    if (!busy || attempt >= 5) {
+      console.error(`Shopify request failed with status ${res.status}:`, codes.join(', ') || 'no error code');
+      throw new ShopifyError('Shopify did not return the orders. Please try again in a few minutes.');
+    }
+    await sleep(attempt * 1000);
+  }
+}
+
+interface OrderNode {
+  legacyResourceId: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt: string | null;
+  test: boolean;
+  displayFinancialStatus: string | null;
+  currentTotalPriceSet: { shopMoney: { amount: string; currencyCode: string } };
+  customAttributes: Array<{ key: string; value: string | null }>;
+}
+
+/** Every order placed since a date, however many there are. */
+export async function fetchOrdersSince(access: ShopifyAccess, since: Date): Promise<ShopifyOrder[]> {
+  const orders: ShopifyOrder[] = [];
+  let after: string | null = null;
+  do {
+    const data: { orders: { nodes: OrderNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await graphql(
+      access,
+      `query OrdersSince($after: String, $query: String!) {
+        orders(first: 100, after: $after, query: $query, sortKey: CREATED_AT) {
+          nodes {
+            legacyResourceId name createdAt updatedAt cancelledAt test displayFinancialStatus
+            currentTotalPriceSet { shopMoney { amount currencyCode } }
+            customAttributes { key value }
+          }
+          pageInfo { hasNextPage endCursor }
+        }
+      }`,
+      { after, query: `created_at:>='${since.toISOString()}'` },
+    );
+    for (const node of data.orders.nodes) {
+      const { amount, currencyCode } = node.currentTotalPriceSet.shopMoney;
+      orders.push({
+        shopifyId: node.legacyResourceId,
+        name: node.name,
+        placedAt: new Date(node.createdAt),
+        updatedAt: new Date(node.updatedAt),
+        total: amount,
+        currency: currencyCode,
+        financialStatus: node.displayFinancialStatus?.toLowerCase() ?? null,
+        cancelledAt: node.cancelledAt ? new Date(node.cancelledAt) : null,
+        test: node.test,
+        attributes: node.customAttributes,
       });
     }
-  }
-
-  return attributedOrders;
+    after = data.orders.pageInfo.hasNextPage ? data.orders.pageInfo.endCursor : null;
+  } while (after);
+  return orders;
 }
 
-/**
- * Find the closest exposure event that happened before the order,
- * optionally within a max time window.
- */
-function findClosestExposure(
-  exposures: TestExposureEvent[],
-  orderTimestamp: string,
-  maxWindowMs?: number
-): TestExposureEvent | null {
-  const orderTime = new Date(orderTimestamp).getTime();
-  let closest: TestExposureEvent | null = null;
-  let closestDiff = Infinity;
+/** The only order fields Shopify sends us. Customer details never reach this app. */
+const ORDER_FIELDS = [
+  'admin_graphql_api_id', 'name', 'created_at', 'updated_at', 'cancelled_at', 'test',
+  'financial_status', 'current_total_price', 'currency', 'note_attributes',
+];
 
-  for (const exposure of exposures) {
-    const exposureTime = new Date(exposure.timestamp).getTime();
-    const diff = orderTime - exposureTime;
-
-    // Exposure must be before the order
-    if (diff < 0) continue;
-
-    // Optionally enforce a max time window
-    if (maxWindowMs !== undefined && diff > maxWindowMs) continue;
-
-    if (diff < closestDiff) {
-      closest = exposure;
-      closestDiff = diff;
-    }
+/** Asks Shopify to report new and changed orders. Safe to repeat. */
+export async function subscribeToOrders(access: ShopifyAccess): Promise<void> {
+  const uri = `${process.env.NEXT_PUBLIC_APP_URL}/api/webhooks/shopify`;
+  const topics = [
+    { topic: 'ORDERS_CREATE', includeFields: ORDER_FIELDS },
+    { topic: 'ORDERS_UPDATED', includeFields: ORDER_FIELDS },
+    { topic: 'APP_UNINSTALLED', includeFields: ['admin_graphql_api_id'] },
+  ];
+  for (const { topic, includeFields } of topics) {
+    const { webhookSubscriptionCreate: result } = await graphql<{
+      webhookSubscriptionCreate: { userErrors: Array<{ message: string }> };
+    }>(
+      access,
+      `mutation Subscribe($topic: WebhookSubscriptionTopic!, $input: WebhookSubscriptionInput!) {
+        webhookSubscriptionCreate(topic: $topic, webhookSubscription: $input) { userErrors { message } }
+      }`,
+      { topic, input: { uri, includeFields } },
+    );
+    const problem = result.userErrors.find((e) => !/already been taken/i.test(e.message));
+    if (problem) throw new ShopifyError(`Shopify would not send order updates: ${problem.message}`);
   }
-
-  return closest;
 }

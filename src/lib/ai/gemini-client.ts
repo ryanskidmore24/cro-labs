@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GEMINI_MODEL } from "./models";
 import type {
   GA4AnalysisInput,
   DataInsights,
@@ -20,7 +21,6 @@ function getClient(): GoogleGenerativeAI {
   return new GoogleGenerativeAI(apiKey);
 }
 
-const MODEL = "gemini-2.0-flash";
 
 // ─── JSON Extraction Helper ─────────────────────────────────────────────────
 
@@ -202,7 +202,7 @@ export async function analyzeGA4Data(
   ga4Data: GA4AnalysisInput
 ): Promise<DataInsights> {
   const client = getClient();
-  const model = client.getGenerativeModel({ model: MODEL });
+  const model = client.getGenerativeModel({ model: GEMINI_MODEL });
 
   const prompt = buildGA4Prompt(ga4Data);
 
@@ -227,7 +227,7 @@ export async function analyzeSearchConsoleData(
   scData: SearchConsoleInput
 ): Promise<SearchInsights> {
   const client = getClient();
-  const model = client.getGenerativeModel({ model: MODEL });
+  const model = client.getGenerativeModel({ model: GEMINI_MODEL });
 
   const prompt = buildSearchConsolePrompt(scData);
 
@@ -251,7 +251,7 @@ export async function analyzeClarityData(
   clarityData: ClarityInput
 ): Promise<BehaviorInsights> {
   const client = getClient();
-  const model = client.getGenerativeModel({ model: MODEL });
+  const model = client.getGenerativeModel({ model: GEMINI_MODEL });
 
   const prompt = buildClarityPrompt(clarityData);
 
@@ -276,7 +276,7 @@ export async function crossPlatformAnalysis(
   allData: CrossPlatformInput
 ): Promise<UnifiedInsights> {
   const client = getClient();
-  const model = client.getGenerativeModel({ model: MODEL });
+  const model = client.getGenerativeModel({ model: GEMINI_MODEL });
 
   const prompt = buildCrossPlatformPrompt(allData);
 
@@ -416,11 +416,7 @@ function buildClarityPrompt(data: ClarityInput): string {
     const m = data.dashboardMetrics;
     sections.push(`## Dashboard Overview
 - Total Sessions: ${m.totalSessions.toLocaleString()}
-- Total Page Views: ${m.totalPageViews.toLocaleString()}
-- Distinct Users: ${m.distinctUsers.toLocaleString()}
-- Avg Session Duration: ${m.avgSessionDuration.toFixed(0)}s
-- Bounce Rate: ${(m.bounceRate * 100).toFixed(1)}%
-- Avg Scroll Depth: ${(m.scrollDepthAvg * 100).toFixed(1)}%
+- Avg Scroll Depth: ${m.scrollDepthAvg === null ? "not known" : `${(m.scrollDepthAvg * 100).toFixed(1)}%`}
 - Rage Clicks: ${m.rageClicks.toLocaleString()}
 - Dead Clicks: ${m.deadClicks.toLocaleString()}
 - Excessive Scrolls: ${m.excessiveScrolls.toLocaleString()}
@@ -433,35 +429,9 @@ function buildClarityPrompt(data: ClarityInput): string {
 ${data.smartEvents
   .map(
     (e) =>
-      `| ${e.eventType} | ${e.pageUrl} | ${e.selector ?? "N/A"} | ${e.count} occurrences | ${e.affectedSessions} sessions | ${e.firstSeen} - ${e.lastSeen} |`
+      `| ${e.eventType} | ${e.pageUrl} | ${e.count} occurrences | ${e.affectedSessions} sessions |`
   )
   .join("\n")}`);
-  }
-
-  if (data.heatmapData && data.heatmapData.length > 0) {
-    for (const heatmap of data.heatmapData.slice(0, 5)) {
-      const topClicks = heatmap.clicks
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 10);
-
-      sections.push(`## Heatmap: ${heatmap.pageUrl} (${heatmap.totalSessions.toLocaleString()} sessions)
-
-### Top Click Areas
-${topClicks
-  .map(
-    (c) =>
-      `- (${c.x}, ${c.y})${c.selector ? ` [${c.selector}]` : ""}: ${c.count} clicks`
-  )
-  .join("\n")}
-
-### Scroll Depth
-${heatmap.scrollDepth
-  .map(
-    (s) =>
-      `- ${s.depthPercent}%: ${s.usersReached.toLocaleString()} users (${(s.percentageOfTotal * 100).toFixed(1)}% of total)`
-  )
-  .join("\n")}`);
-    }
   }
 
   sections.push(
@@ -574,7 +544,7 @@ ${sc.pagePerformance
     if (cl.dashboardMetrics) {
       const m = cl.dashboardMetrics;
       subsections.push(`### Dashboard
-- Sessions: ${m.totalSessions.toLocaleString()}, Bounce: ${(m.bounceRate * 100).toFixed(1)}%, Scroll Depth: ${(m.scrollDepthAvg * 100).toFixed(1)}%
+- Sessions: ${m.totalSessions.toLocaleString()}, Scroll Depth: ${m.scrollDepthAvg === null ? "not known" : `${(m.scrollDepthAvg * 100).toFixed(1)}%`}
 - Rage Clicks: ${m.rageClicks}, Dead Clicks: ${m.deadClicks}, Quick Backs: ${m.quickBacks}`);
     }
 

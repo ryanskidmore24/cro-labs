@@ -8,7 +8,6 @@ import type {
   ConversionEvent,
   SearchQueryRow,
   PagePerformanceRow,
-  HeatmapData,
   SmartEvent,
   DashboardMetrics,
 } from "@/lib/integrations";
@@ -50,8 +49,6 @@ export interface FrictionContext {
   trafficSources?: TrafficSource[];
   /** Device category metrics */
   deviceBreakdown?: DeviceMetric[];
-  /** Clarity heatmap and scroll data */
-  heatmapData?: HeatmapData;
   /** Clarity smart events (rage clicks, dead clicks, etc.) */
   smartEvents?: SmartEvent[];
   /** Clarity dashboard overview */
@@ -349,7 +346,6 @@ export interface QuickWin {
 // ─── Clarity / Behavior Analysis (Gemini) ───────────────────────────────────
 
 export interface ClarityInput {
-  heatmapData?: HeatmapData[];
   smartEvents?: SmartEvent[];
   dashboardMetrics?: DashboardMetrics;
   dateRange: DateRange;
@@ -461,50 +457,6 @@ export interface RevenueOpportunity {
   requiredActions: string[];
 }
 
-// ─── Natural Language Query ─────────────────────────────────────────────────
-
-export interface DataContext {
-  storeId: string;
-  storeName: string;
-  /** Recent GA4 metrics */
-  recentMetrics?: PageMetric[];
-  /** Device breakdown */
-  deviceBreakdown?: DeviceMetric[];
-  /** Traffic sources */
-  trafficSources?: TrafficSource[];
-  /** Funnel data */
-  funnelData?: FunnelStepResult[];
-  /** Active tests */
-  activeTests?: Array<{
-    id: string;
-    name: string;
-    status: string;
-    primaryKpi: string;
-    targetUrl: string;
-  }>;
-  /** Recent friction signals */
-  recentFrictionSignals?: FrictionSignalDetected[];
-  /** Store metrics */
-  storeMetrics?: StoreMetrics;
-}
-
-export interface QueryResponse {
-  /** Direct answer to the query */
-  answer: string;
-  /** Supporting data points */
-  supportingData: Array<{
-    metric: string;
-    value: string | number;
-    context?: string;
-  }>;
-  /** Related follow-up questions the user might want to ask */
-  suggestedFollowUps: string[];
-  /** Confidence in the answer */
-  confidence: "low" | "medium" | "high";
-  /** If the query couldn't be fully answered, explain why */
-  limitations?: string;
-}
-
 // ─── Test Suggestion ────────────────────────────────────────────────────────
 
 export interface TestSuggestion {
@@ -551,7 +503,10 @@ export interface FullAnalysisResult {
   /** Gemini behavior insights */
   behaviorInsights?: BehaviorInsights;
   /** Unified cross-platform insights */
-  unifiedInsights: UnifiedInsights;
+  /** Null when the cross-platform step failed; the other results still stand. */
+  unifiedInsights: UnifiedInsights | null;
+  /** Parts of the analysis that could not run, in words for the person who asked for it. */
+  warnings: string[];
   /** Detected friction signals */
   frictionSignals: FrictionSignalDetected[];
   /** Claude-generated hypotheses */

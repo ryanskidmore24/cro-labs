@@ -4,7 +4,6 @@ export {
   generateHypotheses,
   generateTestVariant,
   analyzeTestResults,
-  naturalLanguageQuery,
 } from "./claude-client";
 
 export {
@@ -77,10 +76,6 @@ export type {
   PrioritizedAction,
   RevenueOpportunity,
 
-  // Natural Language
-  DataContext,
-  QueryResponse,
-
   // Test Suggestions
   TestSuggestion,
 
@@ -92,21 +87,22 @@ export type {
 
 import { IntegrationType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { fetchPublicPage } from "@/lib/net/safe-fetch";
 import {
   getIntegrationClient,
   type GA4Client,
   type SearchConsoleClient,
-  type ClarityClient,
-  type ShopifyClient,
 } from "@/lib/integrations";
 
-import { generateHypotheses, generateTestVariant } from "./claude-client";
+import { generateTestVariant } from "./claude-client";
 import {
   analyzeGA4Data,
   analyzeSearchConsoleData,
   analyzeClarityData,
   crossPlatformAnalysis,
 } from "./gemini-client";
+import { toInsightsInput } from "@/lib/integrations/clarity-client";
+import { claritySnapshot } from "@/lib/diagnosis/refresh";
 import {
   detectFrictionSignals,
   rankByImpact,
@@ -126,9 +122,7 @@ import type {
   DataInsights,
   SearchInsights,
   BehaviorInsights,
-  UnifiedInsights,
   DateRange,
-  FrictionSignalDetected,
 } from "./types";
 
 /**
@@ -167,19 +161,24 @@ export class CROEngine {
 
     const storeMetrics = await this.buildStoreMetrics(storeId, dateRange);
 
-    // Step 2: Fetch and analyze each data source in parallel
+    const warnings: string[] = [];
+    const connected = new Set<IntegrationType>(store.integrations.map((i) => i.type));
+    const skip = (name: string, error: unknown): null => {
+      console.error(`${name} analysis failed:`, error);
+      warnings.push(`${name} could not be analyzed.`);
+      return null;
+    };
+
+    // Step 2: Fetch and analyze each connected data source in parallel
     const [ga4Analysis, searchAnalysis, clarityAnalysis] = await Promise.all([
-      this.analyzeGA4(storeId, dateRange).catch((e) => {
-        console.warn("GA4 analysis skipped:", e);
-        return null;
+      !connected.has(IntegrationType.GA4) ? null : this.analyzeGA4(storeId, dateRange).catch((e) => {
+        return skip("Google Analytics", e);
       }),
-      this.analyzeSearchConsole(storeId, dateRange).catch((e) => {
-        console.warn("Search Console analysis skipped:", e);
-        return null;
+      !connected.has(IntegrationType.SEARCH_CONSOLE) ? null : this.analyzeSearchConsole(storeId, dateRange).catch((e) => {
+        return skip("Search Console", e);
       }),
-      this.analyzeClarity(storeId, dateRange).catch((e) => {
-        console.warn("Clarity analysis skipped:", e);
-        return null;
+      !connected.has(IntegrationType.CLARITY) ? null : this.analyzeClarity(storeId, dateRange).catch((e) => {
+        return skip("Clarity", e);
       }),
     ]);
 
@@ -190,7 +189,7 @@ export class CROEngine {
       clarityData: clarityAnalysis?.input,
       storeMetrics,
       dateRange,
-    });
+    }).catch((e) => skip("The cross-platform summary", e));
 
     // Step 4: Detect friction signals
     const frictionSignals = await detectFrictionSignals(storeId);
@@ -217,6 +216,7 @@ export class CROEngine {
       searchInsights: searchAnalysis?.insights,
       behaviorInsights: clarityAnalysis?.insights,
       unifiedInsights,
+      warnings,
       frictionSignals: rankedSignals,
       hypotheses,
       testSuggestions,
@@ -288,49 +288,11 @@ export class CROEngine {
       averageOrderValue: 50, // Default; ideally computed from order data
     };
 
-    // Try to compute real AOV from Shopify data
-    if (shopifyIntegration) {
-      try {
-        const shopifyClient = (await getIntegrationClient(
-          IntegrationType.SHOPIFY,
-          storeId
-        )) as ShopifyClient;
+    const { orders, revenue } = await this.orderTotals(storeId, this.defaultDateRange());
+    if (orders > 0) brandContext.averageOrderValue = revenue / orders;
 
-        const dateRange = this.defaultDateRange();
-        const orders = await shopifyClient.getOrders({
-          startDate: dateRange.startDate,
-          endDate: dateRange.endDate,
-        });
-
-        if (orders.length > 0) {
-          const totalRevenue = orders.reduce(
-            (sum, o) => sum + parseFloat(String(o.totalPrice ?? 0)),
-            0
-          );
-          brandContext.averageOrderValue = totalRevenue / orders.length;
-        }
-      } catch {
-        // Use default AOV
-      }
-    }
-
-    // Fetch page HTML
-    const targetUrl = hypothesis.targetSelector
-      ? brandContext.storeUrl
-      : brandContext.storeUrl;
-
-    let pageHtml = "";
-    try {
-      const response = await fetch(targetUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (compatible; CROPlatformBot/1.0; +https://croplatform.com/bot)",
-        },
-      });
-      pageHtml = await response.text();
-    } catch {
-      pageHtml = "<html><body><!-- Page HTML could not be fetched --></body></html>";
-    }
+    // The store address is customer data, so fetch it with the same checks as the page proxy
+    const { html: pageHtml } = await fetchPublicPage(brandContext.storeUrl);
 
     return generateTestVariant(hypothesis, pageHtml, brandContext);
   }
@@ -345,6 +307,19 @@ export class CROEngine {
       startDate: start.toISOString().split("T")[0],
       endDate: end.toISOString().split("T")[0],
     };
+  }
+
+  private async orderTotals(organizationId: string, { startDate, endDate }: DateRange) {
+    const { _count, _sum } = await prisma.order.aggregate({
+      where: {
+        organizationId,
+        cancelledAt: null,
+        placedAt: { gte: new Date(startDate), lt: new Date(new Date(endDate).getTime() + 86_400_000) },
+      },
+      _count: true,
+      _sum: { total: true },
+    });
+    return { orders: _count, revenue: Number(_sum.total ?? 0) };
   }
 
   private async buildStoreMetrics(
@@ -397,39 +372,11 @@ export class CROEngine {
         }
       }
 
-      // Try to get order data from Shopify
-      const hasShopify = store.integrations.some(
-        (i) => i.type === IntegrationType.SHOPIFY
-      );
-      if (hasShopify) {
-        try {
-          const shopifyClient = (await getIntegrationClient(
-            IntegrationType.SHOPIFY,
-            storeId
-          )) as ShopifyClient;
-
-          const orders = await shopifyClient.getOrders({
-            startDate: dateRange.startDate,
-            endDate: dateRange.endDate,
-          });
-
-          defaults.totalOrders = orders.length;
-          defaults.totalRevenue = orders.reduce(
-            (sum, o) => sum + parseFloat(String(o.totalPrice ?? 0)),
-            0
-          );
-          defaults.averageOrderValue =
-            defaults.totalOrders > 0
-              ? defaults.totalRevenue / defaults.totalOrders
-              : 0;
-          defaults.conversionRate =
-            defaults.totalSessions > 0
-              ? defaults.totalOrders / defaults.totalSessions
-              : 0;
-        } catch {
-          // Skip Shopify metrics
-        }
-      }
+      const { orders, revenue } = await this.orderTotals(storeId, dateRange);
+      defaults.totalOrders = orders;
+      defaults.totalRevenue = revenue;
+      defaults.averageOrderValue = orders > 0 ? revenue / orders : 0;
+      defaults.conversionRate = defaults.totalSessions > 0 ? orders / defaults.totalSessions : 0;
     } catch {
       // Return defaults if anything fails
     }
@@ -526,15 +473,9 @@ export class CROEngine {
     storeId: string,
     dateRange: DateRange
   ): Promise<{ input: ClarityInput; insights: BehaviorInsights } | null> {
-    const clarityClient = (await getIntegrationClient(
-      IntegrationType.CLARITY,
-      storeId
-    )) as ClarityClient;
-
-    const [smartEvents, dashboardMetrics] = await Promise.all([
-      clarityClient.getSmartEvents(dateRange),
-      clarityClient.getDashboardMetrics(dateRange),
-    ]);
+    const snapshot = await claritySnapshot(storeId, { fetchIfMissing: true });
+    if (!snapshot) return null;
+    const { smartEvents, dashboardMetrics } = toInsightsInput(snapshot);
 
     const input: ClarityInput = {
       smartEvents,

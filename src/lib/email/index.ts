@@ -1,20 +1,32 @@
 import { Resend } from 'resend';
 
-function getResend() {
-  return new Resend(process.env.RESEND_API_KEY ?? 're_placeholder');
+/** Resend reports failures in its return value instead of throwing, so check it. */
+async function send(email: { to: string; subject: string; html: string }): Promise<void> {
+  const resend = new Resend(process.env.RESEND_API_KEY ?? 're_placeholder');
+  const { error } = await resend.emails.send({ from: sender(), ...email });
+  if (error) throw new Error(`Resend: ${error.message}`);
 }
 
-const FROM = process.env.EMAIL_FROM || 'Conversion Path <noreply@conversionpath.com>';
+function sender(): string {
+  const from = process.env.EMAIL_FROM;
+  if (!from) throw new Error('EMAIL_FROM is not set. Use an address on a domain verified in Resend.');
+  return from;
+}
+
+/** Names are typed by users, so escape them before they go into an email's HTML. */
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
 
 export async function sendVerificationEmail(to: string, name: string, token: string) {
   const link = `${APP_URL}/api/auth/verify-email?token=${token}`;
-  await getResend().emails.send({
-    from: FROM,
+  await send({
     to,
     subject: 'Verify your Conversion Path email',
     html: emailLayout(`
-      <h2 style="margin:0 0 16px">Welcome to Conversion Path${name ? `, ${name}` : ''}!</h2>
+      <h2 style="margin:0 0 16px">Welcome to Conversion Path${name ? `, ${escapeHtml(name)}` : ''}!</h2>
       <p style="margin:0 0 24px;color:#6b7280">Click the button below to verify your email address and activate your account.</p>
       <a href="${link}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;font-size:14px">Verify email</a>
       <p style="margin:24px 0 0;color:#9ca3af;font-size:12px">Link expires in 24 hours. If you didn't create an account, you can ignore this email.</p>
@@ -24,8 +36,7 @@ export async function sendVerificationEmail(to: string, name: string, token: str
 
 export async function sendPasswordResetEmail(to: string, token: string) {
   const link = `${APP_URL}/reset-password?token=${token}`;
-  await getResend().emails.send({
-    from: FROM,
+  await send({
     to,
     subject: 'Reset your Conversion Path password',
     html: emailLayout(`
@@ -39,13 +50,12 @@ export async function sendPasswordResetEmail(to: string, token: string) {
 
 export async function sendInviteEmail(to: string, inviterName: string, orgName: string, token: string) {
   const link = `${APP_URL}/invite?token=${token}`;
-  await getResend().emails.send({
-    from: FROM,
+  await send({
     to,
     subject: `${inviterName} invited you to ${orgName} on Conversion Path`,
     html: emailLayout(`
       <h2 style="margin:0 0 16px">You're invited!</h2>
-      <p style="margin:0 0 8px;color:#6b7280"><strong>${inviterName}</strong> has invited you to join <strong>${orgName}</strong> on Conversion Path.</p>
+      <p style="margin:0 0 8px;color:#6b7280"><strong>${escapeHtml(inviterName)}</strong> has invited you to join <strong>${escapeHtml(orgName)}</strong> on Conversion Path.</p>
       <p style="margin:0 0 24px;color:#6b7280">Conversion Path is an AI-powered conversion rate optimization platform.</p>
       <a href="${link}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;font-size:14px">Accept invitation</a>
       <p style="margin:24px 0 0;color:#9ca3af;font-size:12px">Invitation expires in 7 days.</p>
