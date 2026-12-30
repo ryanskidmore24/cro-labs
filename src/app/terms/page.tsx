@@ -27,6 +27,7 @@ export default function TermsPage() {
           title: "Who can use it",
           body: (
             <>
+              <p><strong>Conversion Path is offered only in the United States and its territories.</strong> Your business must be based there. You may not use it for a store that is aimed at people in other countries. If your US store also gets visitors from abroad, we don’t record them or show them tests, so your results cover shoppers in the United States only. You may not try to get around this.</p>
               <p>Conversion Path is for businesses, not for personal or household use. You must be at least 18 and allowed to accept these terms for your business. If you work for a client, such as an agency does, you confirm that the client has given you permission.</p>
               <p>Keep your login safe and your details correct. You are responsible for what people in your workspace do. Tell us right away if you think someone else got in.</p>
             </>
@@ -66,7 +67,7 @@ export default function TermsPage() {
               <List
                 items={[
                   "have a privacy policy that covers tools like Conversion Path and any recording tool you connect, such as Microsoft Clarity",
-                  "set up your store’s privacy settings and cookie banner for the places you sell to",
+                  "set up your store’s privacy settings and cookie banner for the states you sell to",
                   "not send us sensitive information, such as health or financial details, information about children, or shoppers’ names and contact details",
                   "not use Conversion Path on a site directed at children",
                 ]}

@@ -20,6 +20,7 @@ export default function PrivacyPage() {
             Conversion Path helps online stores see where shoppers leave and test changes to their pages. It is run by{" "}
             <Detail value={LEGAL_NAME} name="legal business name" /> (“we”, “us”).
           </p>
+          <p><strong>Conversion Path is offered only to businesses in the United States, and we record only shoppers who are in the United States.</strong> It is not meant for people in the European Union, the United Kingdom or anywhere else.</p>
           <p>This policy covers two groups of people, and different rules apply to each:</p>
           <List
             items={[
@@ -52,7 +53,7 @@ export default function PrivacyPage() {
           title: "What we collect about shoppers, for stores",
           body: (
             <>
-              <p>When a store installs our script and checkout pixel, we record for that store:</p>
+              <p>When a store installs our script and checkout pixel, we record the following for that store about shoppers in the United States:</p>
               <List
                 items={[
                   "a random visitor ID and visit ID",
@@ -65,6 +66,9 @@ export default function PrivacyPage() {
               />
               <p>
                 <strong>We don’t collect</strong> what shoppers type into forms, and we don’t save their names, email addresses, postal addresses, phone numbers or card details with visits or orders. We don’t store their IP addresses in our database, though our hosting company’s logs can hold them briefly.
+              </p>
+              <p>
+                <strong>Outside the United States,</strong> we don’t record visits, show tests or set cookies. To know where a shopper is, our hosting company looks up the country of the IP address when the page asks for tests, and we don’t store the answer. The lookup can be wrong, for example with a VPN. Stores do send us all of their orders, also from abroad, but with the order details listed above only and without a visitor ID.
               </p>
               <p>
                 On Shopify stores, the script records nothing until Shopify’s privacy settings for that store say analytics is allowed. Whether that means asking first depends on the store’s settings and the shopper’s location. On other sites there are no such settings to read, so the store must load the script only when it is allowed to.
@@ -147,9 +151,8 @@ export default function PrivacyPage() {
           body: (
             <>
               <p>
-                Depending on where you live, you may have the right to see, correct, delete or receive a copy of your information, to object to or limit its use, and to complain to a regulator. We don’t treat anyone worse for using these rights. Write to {email}. We will confirm who you are and answer within the time the law gives us, normally 30 to 45 days. If we say no, you can ask us to look at it again.
+                Depending on the state you live in, you may have the right to see, correct, delete or receive a copy of your information, to object to or limit its use, and to complain to your state’s attorney general or privacy regulator. We don’t treat anyone worse for using these rights. Write to {email}. We will confirm who you are and answer within the time the law gives us, normally 45 days. If we say no, you can ask us to look at it again.
               </p>
-              <p>Where the law in Europe or the UK applies, we rely on our contract with you, on our legitimate interest in running and protecting the service, on legal duties, and on your consent where we ask for it.</p>
             </>
           ),
         },
@@ -158,7 +161,7 @@ export default function PrivacyPage() {
           body: (
             <>
               <p>Connections are encrypted. Access keys for connected services are also encrypted in the database, passwords are stored only in hashed form, and each workspace can reach only its own data. No service can promise perfect security. If a breach affects your information, we will tell you as the law requires.</p>
-              <p>We are based in the United States and process information there. If you are elsewhere, your information is transferred to the United States.</p>
+              <p>We are based in the United States and process information there.</p>
             </>
           ),
         },

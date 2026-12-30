@@ -27,6 +27,7 @@ export default function PricingPage() {
       <section className="max-w-4xl mx-auto px-6 pt-20 pb-16 text-center">
         <h1 className="text-4xl font-bold text-gray-900 mb-4">Simple, transparent pricing</h1>
         <p className="text-lg text-gray-500">Start free. Upgrade when you need more power.</p>
+        <p className="mt-2 text-sm text-gray-500">Available to businesses in the United States.</p>
       </section>
       <section className="max-w-6xl mx-auto px-6 pb-24">
         <div className="grid md:grid-flow-col md:auto-cols-fr gap-5">

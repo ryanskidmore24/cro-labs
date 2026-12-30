@@ -102,7 +102,7 @@ declare global {
 
   const originalFetch = window.fetch.bind(window);
   const device = detectDevice();
-  const testsReady = loadTests();
+  const answer = loadTests();
 
   /** What was shown on this page, once decided. */
   let assignments: Promise<Assignment[]> | null = null;
@@ -226,26 +226,29 @@ declare global {
   // Tests
   // -----------------------------------------------------------------------
 
-  async function loadTests(): Promise<Test[]> {
+  /** The tests for this page, and whether the visitor is outside the US, where nothing may run. Null if we could not find out. */
+  async function loadTests(): Promise<{ tests: Test[]; outside: boolean | null }> {
+    const nothing = { tests: [], outside: null };
     const CACHE_KEY = '_cro_tests';
     const cached = readStore<{ path: string; ts: number; tests: Test[] }>('sessionStorage', CACHE_KEY);
     // Tests are matched to a page, so a cached list is only good for that page
-    if (cached && cached.path === location.pathname && Date.now() - cached.ts < 60_000) return cached.tests;
+    if (cached && cached.path === location.pathname && Date.now() - cached.ts < 60_000) return { tests: cached.tests, outside: false };
     try {
       const query = new URLSearchParams({ key: config!.orgKey, url: location.origin + location.pathname, device });
       const resp = await originalFetch(`${config!.apiUrl}/api/snippet/tests?${query}`);
-      if (!resp.ok) return [];
-      const tests: Test[] = (await resp.json()).tests ?? [];
+      if (!resp.ok) return nothing;
+      const { tests = [], outside = false }: { tests?: Test[]; outside?: boolean } = await resp.json();
+      if (outside) return { tests: [], outside }; // and store nothing in their browser
       writeStore('sessionStorage', CACHE_KEY, { tests, path: location.pathname, ts: Date.now() });
-      return tests;
+      return { tests, outside };
     } catch {
-      return [];
+      return nothing;
     }
   }
 
   async function showVariants(visitorId: string): Promise<Assignment[]> {
     const shown: Assignment[] = [];
-    for (const test of applyMutualExclusion(visitorId, await testsReady)) {
+    for (const test of applyMutualExclusion(visitorId, (await answer).tests)) {
       const variant = assignVariant(visitorId, test);
       if (!variant) continue;
       if (!variant.isControl) applyVariantChanges(variant);
@@ -671,8 +674,16 @@ declare global {
   const known = getCookie(VISITOR_COOKIE);
   if (known) assignments = showVariants(known);
 
+  let allowed = false;
   watchConsent((analytics, marketing) => {
-    if (analytics) start(marketing);
-    else stop();
+    allowed = analytics;
+    if (!analytics) return stop();
+    // Someone new gets a cookie only once we know they are in the US. The server
+    // checks every message again, so a returning visitor needs no wait.
+    if (known) start(marketing);
+    void answer.then(({ outside }) => {
+      if (outside) stop();
+      else if (allowed && outside === false) start(marketing);
+    });
   });
 })();

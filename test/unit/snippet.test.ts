@@ -13,9 +13,11 @@ interface Setup {
   keep?: DOMWindow;
   addStatus?: number;
   privacyFails?: boolean;
+  outside?: boolean;
+  answerFails?: boolean;
 }
 
-function open({ url = PRODUCT, consent = { analytics: true, marketing: true }, keep, addStatus = 200, privacyFails }: Setup = {}) {
+function open({ url = PRODUCT, consent = { analytics: true, marketing: true }, keep, addStatus = 200, privacyFails, outside, answerFails }: Setup = {}) {
   const dom = new JSDOM(
     `<body><h1>Board</h1><form action="/cart/add"><input name="id" value="1"><input type="text" name="note"><button name="add">Add</button></form>
      <script data-key="pk_1" src="https://app.example/snippet.js"></script></body>`,
@@ -23,14 +25,15 @@ function open({ url = PRODUCT, consent = { analytics: true, marketing: true }, k
   );
   const w = dom.window;
   if (keep) {
-    if (keep.document.cookie) w.document.cookie = keep.document.cookie;
+    if (keep.document.cookie) w.document.cookie = `${keep.document.cookie}; path=/`;
     for (let i = 0; i < keep.localStorage.length; i++) w.localStorage.setItem(keep.localStorage.key(i)!, keep.localStorage.getItem(keep.localStorage.key(i)!)!);
   }
   const calls: Array<{ url: string; body: string }> = [];
   w.fetch = vi.fn(async (input: string, init?: RequestInit) => {
     calls.push({ url: String(input), body: String(init?.body ?? '') });
     if (/cart\/add/.test(input)) return Response.json({ variant_id: 2, quantity: 3, handle: 'board' }, { status: addStatus });
-    return Response.json({ tests: [] });
+    if (answerFails && /snippet\/tests/.test(input)) throw new TypeError('Failed to fetch');
+    return Response.json({ tests: [], ...(outside ? { outside } : {}) });
   }) as unknown as typeof w.fetch;
   const clarity = vi.fn();
   w.clarity = clarity;
@@ -84,6 +87,7 @@ describe('D8: consent', () => {
 
   it('forgets the visitor when they change their mind', async () => {
     const page = open();
+    await page.settle();
     await page.w.fetch('/cart/add.js');
     await page.settle();
     page.decide(false);
@@ -95,6 +99,42 @@ describe('D8: consent', () => {
 
   it('works on sites that are not on Shopify', async () => {
     expect(typesOf(await open({ consent: null }).sent())).toContain('PAGE_VIEW');
+  });
+});
+
+describe('visitors outside the US', () => {
+  it('get no cookie, no storage and no recording, even with consent', async () => {
+    const page = open({ outside: true });
+    await page.settle();
+    await page.w.fetch('/cart/add.js');
+    expect(await page.sent()).toEqual([]);
+    expect(page.w.document.cookie).toBe('');
+    expect(page.w.localStorage.length + page.w.sessionStorage.length).toBe(0);
+    expect(page.clarity).not.toHaveBeenCalled();
+    expect(page.cartUpdates()).toEqual([]);
+  });
+
+  it('get nothing either when we could not find out where they are', async () => {
+    const page = open({ answerFails: true });
+    expect(await page.sent()).toEqual([]);
+    expect(page.w.document.cookie).toBe('');
+    expect(page.w.localStorage.length).toBe(0);
+  });
+
+  it('are forgotten when they were recorded in the US before', async () => {
+    const home = open();
+    await home.sent();
+    const abroad = open({ outside: true, keep: home.w });
+    expect(await abroad.sent()).toEqual([]);
+    expect(abroad.w.document.cookie).toBe('');
+    expect(abroad.w.localStorage.length).toBe(0);
+  });
+
+  it('stay unrecorded when consent is withdrawn before the answer arrives', async () => {
+    const page = open();
+    page.decide(false);
+    expect(await page.sent()).toEqual([]);
+    expect(page.w.document.cookie).toBe('');
   });
 });
 
@@ -124,6 +164,7 @@ describe('D5: sessions', () => {
 describe('cart', () => {
   it('counts an accepted add and puts the IDs in the cart', async () => {
     const page = open({ url: `${PRODUCT}?adid=1203` });
+    await page.settle();
     await page.w.fetch('/cart/add.js', { method: 'POST' });
     const batches = await page.sent();
     const add = batches.flatMap((b) => b.events).find((e) => e.type === 'ADD_TO_CART');
@@ -133,6 +174,7 @@ describe('cart', () => {
 
   it('does not count an add Shopify refused', async () => {
     const page = open({ addStatus: 422 });
+    await page.settle();
     await page.w.fetch('/cart/add.js', { method: 'POST' });
     expect(typesOf(await page.sent())).not.toContain('ADD_TO_CART');
     expect(page.cartUpdates()).toEqual([]);

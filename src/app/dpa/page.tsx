@@ -18,7 +18,7 @@ export default function DpaPage() {
           <p>
             This agreement is between <Detail value={LEGAL_NAME} name="legal business name" /> (“we”) and the customer that uses Conversion Path (“you”). It is part of the <Link href="/terms" className={link}>Terms of Service</Link> and covers personal information about your shoppers that we handle for you (“shopper data”). For shopper data it wins over the Terms.
           </p>
-          <p>“Privacy law” means the laws on personal information that apply to shopper data, such as the California Consumer Privacy Act (CCPA), other US state laws, and the GDPR in the EU and UK. Words such as controller, processor, service provider, business purpose, sell and share have the meaning those laws give them.</p>
+          <p>“Privacy law” means the laws on personal information that apply to shopper data, such as the California Consumer Privacy Act (CCPA) and the laws of other US states. Words such as controller, processor, service provider, business purpose, sell and share have the meaning those laws give them.</p>
         </>
       }
       sections={[
@@ -33,7 +33,7 @@ export default function DpaPage() {
               head={["Topic", "Details"]}
               rows={[
                 ["Purpose", "Measuring visits, orders and ads on your store, finding where shoppers leave, showing and measuring tests, and keeping the service working and secure"],
-                ["People", "Visitors to and customers of your store"],
+                ["People", "Visitors to your store who are in the United States, and the orders of your store’s customers"],
                 ["Data", "Random visitor and visit IDs, pages and products viewed, scrolling, cart and checkout steps, device type, referring site, campaign tags, ad and click IDs, test version, and orders (number, time, total, currency and status)"],
                 ["Not included", "Names, contact details, card details, and what shoppers type into forms. You agree not to send us these or sensitive data"],
                 ["How long", `While you use the service. Visits and orders are deleted after ${RETENTION_MONTHS} months, or when you delete your workspace`],
@@ -110,20 +110,11 @@ export default function DpaPage() {
           ),
         },
         {
-          title: "Transfers from Europe and the UK",
+          title: "United States only",
           body: (
             <>
-              <p>Shopper data is processed in the United States. Where the GDPR restricts that transfer, the European Commission’s Standard Contractual Clauses (Decision 2021/914) apply and are part of this agreement:</p>
-              <List
-                items={[
-                  "Module 2 applies if you are the controller, and Module 3 if you are a processor",
-                  "the optional docking clause applies, and the optional wording on independent dispute bodies doesn’t",
-                  "we may add companies with general permission, on the notice given above",
-                  "Irish law and Irish courts apply, and the supervisory authority is the one responsible for you",
-                  "the tables and lists in this agreement fill in the annexes",
-                ]}
-              />
-              <p>For the UK, the UK International Data Transfer Addendum applies as well, and for Switzerland the clauses are read to fit Swiss law.</p>
+              <p>We offer Conversion Path only for US businesses and their shoppers in the United States. We don’t record visits from other countries, as far as the location of an IP address can show. You will not use Conversion Path for a store aimed at people elsewhere, or send us information about them on purpose. Your store’s orders may include some from abroad; we hold those without a name, contact details or visitor ID.</p>
+              <p>This agreement therefore has no terms for international transfers, such as the EU’s Standard Contractual Clauses. If you find that you need them, tell us before you use Conversion Path for that store.</p>
             </>
           ),
         },
@@ -139,7 +130,7 @@ export default function DpaPage() {
           title: "Liability and contact",
           body: (
             <>
-              <p>The limits on liability in the Terms apply to this agreement, except where privacy law or the Standard Contractual Clauses don’t allow it.</p>
+              <p>The limits on liability in the Terms apply to this agreement, except where privacy law doesn’t allow it.</p>
               <p>Privacy questions: <Detail value={CONTACT_EMAIL} name="contact email" />. If your business needs a signed copy, write to the same address.</p>
             </>
           ),
