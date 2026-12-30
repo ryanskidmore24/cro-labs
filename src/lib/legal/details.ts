@@ -3,10 +3,11 @@ import { CONTACT_EMAIL } from '@/lib/site';
 /**
  * Who the privacy policy, terms and data agreement are about. While one of these
  * is null, the live site does not publish them; previews show them with the gaps marked.
+ * They are settings, so that the address does not stay in this repository's history.
  */
-export const LEGAL_NAME: string | null = null; // for example "Example Labs LLC, a Utah limited liability company"
-export const LEGAL_STATE: string | null = null; // whose law and courts apply, for example "Utah"
-export const LEGAL_ADDRESS: string | null = null; // postal address for legal notices
+export const LEGAL_NAME = process.env.NEXT_PUBLIC_LEGAL_NAME?.trim() || null; // for example "Example Labs LLC, a Utah limited liability company"
+export const LEGAL_STATE = process.env.NEXT_PUBLIC_LEGAL_STATE?.trim() || null; // whose law and courts apply, for example "Utah"
+export const LEGAL_ADDRESS = process.env.NEXT_PUBLIC_LEGAL_ADDRESS?.trim() || null; // postal address for legal notices
 
 /** Shown as the effective date. Change it whenever the text changes. */
 export const LEGAL_DATE = 'December 30, 2026';

@@ -37,6 +37,9 @@ export interface ReportRow {
   checkouts: number;
   orders: number;
   revenue: number;
+  /** Orders and revenue linked to a recorded session: the only ones that may be divided by sessions. */
+  matched: number;
+  matchedRevenue: number;
 }
 
 export function trafficReport(organizationId: string, view: View, since: Date): Promise<ReportRow[]> {
@@ -66,7 +69,9 @@ export function trafficReport(organizationId: string, view: View, since: Date): 
       COUNT(*) FILTER (WHERE added)::int AS "addsToCart",
       COUNT(*) FILTER (WHERE checkout)::int AS "checkouts",
       SUM(n_orders)::int AS "orders",
-      SUM(amount)::float8 AS "revenue"
+      SUM(amount)::float8 AS "revenue",
+      COUNT(s.id) FILTER (WHERE n_orders = 1)::int AS "matched",
+      COALESCE(SUM(amount) FILTER (WHERE s.id IS NOT NULL), 0)::float8 AS "matchedRevenue"
     FROM facts s
     GROUP BY 1
     ORDER BY (${KEYS[view]}) IS NULL, "revenue" DESC, "sessions" DESC

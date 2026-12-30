@@ -75,12 +75,12 @@ function emailLayout(body: string): string {
     <tr><td align="center">
       <table width="100%" style="max-width:520px;background:#fff;border-radius:12px;border:1px solid #e5e7eb;padding:40px">
         <tr><td>
-          <div style="margin-bottom:32px">
-            <div style="width:40px;height:40px;background:#2563eb;border-radius:10px;display:inline-flex;align-items:center;justify-content:center">
-              <span style="color:#fff;font-size:18px">⚗</span>
-            </div>
-            <span style="margin-left:10px;font-size:18px;font-weight:700;color:#111827;vertical-align:middle">Conversion Path</span>
-          </div>
+          <table cellpadding="0" cellspacing="0" style="margin-bottom:32px">
+            <tr>
+              <td width="40" height="40" align="center" valign="middle" style="width:40px;height:40px;background:#2563eb;border-radius:10px;color:#fff;font-size:18px;line-height:40px;text-align:center">⚗</td>
+              <td valign="middle" style="padding-left:10px;font-size:18px;font-weight:700;color:#111827">Conversion Path</td>
+            </tr>
+          </table>
           ${body}
           <hr style="border:none;border-top:1px solid #f3f4f6;margin:32px 0">
           <p style="margin:0;color:#9ca3af;font-size:12px">Conversion Path · AI-powered conversion rate optimization</p>

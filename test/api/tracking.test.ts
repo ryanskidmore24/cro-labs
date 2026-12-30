@@ -132,7 +132,7 @@ describe('orders from Shopify', () => {
     expect(order.session).toMatchObject({ id: 'session-0001', adId: '1203', utmContent: 'Blue board' });
 
     expect(await trafficReport(alice.orgId, 'ads', YESTERDAY)).toEqual([
-      { key: '1203', name: 'Blue board', campaign: 'Winter', platform: 'meta', sessions: 1, users: 1, productViews: 1, addsToCart: 1, checkouts: 0, orders: 1, revenue: 699.95 },
+      { key: '1203', name: 'Blue board', campaign: 'Winter', platform: 'meta', sessions: 1, users: 1, productViews: 1, addsToCart: 1, checkouts: 0, orders: 1, revenue: 699.95, matched: 1, matchedRevenue: 699.95 },
     ]);
     expect(await trafficTotals(alice.orgId, YESTERDAY)).toEqual({ sessions: 1, users: 1, orders: 1, matched: 1, revenue: 699.95, currency: 'USD' });
     expect(await recentOrders(mallory.orgId, YESTERDAY)).toEqual([]);
@@ -147,6 +147,9 @@ describe('orders from Shopify', () => {
       const rows = await trafficReport(alice.orgId, view, YESTERDAY);
       expect(rows.reduce((sum, r) => sum + r.orders, 0), view).toBe(2);
       expect(rows.reduce((sum, r) => sum + r.revenue, 0), view).toBeCloseTo(710);
+      // Rates leave out the order nobody was recorded for
+      expect(rows.reduce((sum, r) => sum + r.matched, 0), view).toBe(1);
+      expect(rows.reduce((sum, r) => sum + r.matchedRevenue, 0), view).toBeCloseTo(699.95);
       expect(rows.reduce((sum, r) => sum + r.sessions, 0), view).toBe(1);
     }
   });
