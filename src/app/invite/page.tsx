@@ -3,6 +3,7 @@
 import { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FlaskConical } from "lucide-react";
+import AgreeLine from "@/components/legal/AgreeLine";
 import Link from "next/link";
 
 function InviteForm() {
@@ -95,6 +96,7 @@ function InviteForm() {
                   </div>
                 </>
               )}
+              {needsAccount && <AgreeLine button="Create account & join" />}
               <button type="submit" disabled={loading} className="w-full py-2.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors">
                 {loading ? "Joining…" : needsAccount ? "Create account & join" : "Accept invite"}
               </button>

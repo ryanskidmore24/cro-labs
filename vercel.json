@@ -1,4 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run vercel-build"
+  "buildCommand": "npm run vercel-build",
+  "functions": {
+    "src/app/api/jobs/delete-old-data/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "delete-old-data": {
+      "schedule": "20 8 * * *",
+      "function": "api/jobs/delete-old-data"
+    }
+  }
 }

@@ -109,6 +109,12 @@ export function dailyConverters(testId: string, metric: ConversionMetric) {
   `;
 }
 
+/** Everything the results page shows for a finished test, kept once its visitors' data is deleted. */
+export interface FinalResults {
+  summary: TestResultSummary;
+  daily: Awaited<ReturnType<typeof dailyConverters>>;
+}
+
 /** Purchases are the better measure, but only once the store's orders reach us. */
 export async function conversionMetricFor(organizationId: string): Promise<ConversionMetric> {
   const [connected, order] = await Promise.all([

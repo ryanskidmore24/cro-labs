@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { isOutsideUS } from '@/lib/net/region';
 import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { createSession, setSessionCookie } from '@/lib/auth/session';
@@ -14,6 +15,10 @@ const SignupSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (isOutsideUS(req.headers)) {
+    return NextResponse.json({ error: 'Conversion Path is only available to businesses in the United States for now.' }, { status: 403 });
+  }
+
   let body: unknown;
   try {
     body = await req.json();

@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isOutsideUS } from '@/lib/net/region';
 import { prisma } from '@/lib/prisma';
+
+/** Kept separately per country, so that one visitor's answer never reaches someone in another country. */
+const CACHE = { 'Cache-Control': 'public, max-age=60, s-maxage=60', Vary: 'X-Vercel-IP-Country' };
 
 /**
  * GET /api/snippet/tests
@@ -11,6 +15,8 @@ import { prisma } from '@/lib/prisma';
  *   key    — organization public key (data-key on the script tag)
  *   url    — current page URL on the customer's site
  *   device — "mobile" | "desktop" | "tablet"
+ *
+ * Visitors outside the US get `outside: true`, and the snippet then does nothing.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -23,6 +29,10 @@ export async function GET(request: NextRequest) {
       { error: 'Missing required parameters: key, url' },
       { status: 400 },
     );
+  }
+
+  if (isOutsideUS(request.headers)) {
+    return NextResponse.json({ tests: [], outside: true }, { headers: { ...corsHeaders(), ...CACHE } });
   }
 
   try {
@@ -81,7 +91,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         ...corsHeaders(),
-        'Cache-Control': 'public, max-age=60, s-maxage=60',
+        ...CACHE,
       },
     });
   } catch (err) {

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { canEdit, getMember } from "@/lib/auth/member";
 import type { DomChange } from "@/lib/experiments/dom-changes";
-import { computeTestResults, dailyConverters, saveTestResults } from "@/lib/stats";
+import { computeTestResults, dailyConverters, saveTestResults, type FinalResults } from "@/lib/stats";
 import TestDetailClient from "./TestDetailClient";
 
 interface Props {
@@ -27,7 +27,8 @@ export default async function TestDetailPage({ params }: Props) {
   if (!test) return notFound();
 
   const live = test.status === "RUNNING" || test.status === "PAUSED";
-  const results = !test.startedAt ? null : live ? await saveTestResults(test.id) : await computeTestResults(test.id);
+  const kept = live ? null : (test.finalResults as unknown as FinalResults | null);
+  const results = !test.startedAt ? null : kept ? kept.summary : live ? await saveTestResults(test.id) : await computeTestResults(test.id);
 
   return (
     <TestDetailClient
@@ -54,7 +55,7 @@ export default async function TestDetailPage({ params }: Props) {
         })),
       }}
       results={results}
-      daily={results ? await dailyConverters(test.id, results.conversionMetric) : []}
+      daily={kept ? kept.daily : results ? await dailyConverters(test.id, results.conversionMetric) : []}
       canEdit={canEdit(session)}
     />
   );

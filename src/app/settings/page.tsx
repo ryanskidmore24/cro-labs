@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronRight, Code2, CreditCard, Plug, Radar, Users } from "lucide-react";
+import DeleteAccount from "@/components/settings/DeleteAccount";
 import WorkspaceNameForm from "@/components/settings/WorkspaceNameForm";
 import { getMember } from "@/lib/auth/member";
 import { prisma } from "@/lib/prisma";
@@ -36,6 +37,7 @@ export default async function SettingsPage() {
           </li>
         ))}
       </ul>
+      {member.orgRole === "OWNER" ? <DeleteAccount what="workspace" confirmWith={org.name} /> : <DeleteAccount what="login" confirmWith={member.email} />}
     </div>
   );
 }

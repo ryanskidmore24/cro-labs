@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { isOutsideUS } from '@/lib/net/region';
 import { rateLimiter } from '@/lib/net/rate-limit';
 import { assignVariant } from '@/lib/experiments/bucketing';
 
@@ -32,6 +33,8 @@ type EventInput = z.infer<typeof EventSchema>;
 const checkRateLimit = rateLimiter(50, 10_000);
 
 export async function POST(request: NextRequest) {
+  if (isOutsideUS(request.headers)) return NextResponse.json({ received: 0 }, { headers: corsHeaders() });
+
   let body: unknown;
   try {
     body = await request.json();

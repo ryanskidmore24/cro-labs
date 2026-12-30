@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
+import { isOutsideUS } from '@/lib/net/region';
 import { rateLimiter } from '@/lib/net/rate-limit';
 import { attribute } from '@/lib/tracking/attribution';
 import { LANDING_PARAMS, safePath } from '@/lib/tracking/landing';
@@ -66,11 +67,13 @@ const BOTS = /bot\b|crawl|spider|slurp|headless|lighthouse|pingdom|facebookexter
 /**
  * POST /api/collect
  *
- * Receives what visitors who allowed analytics do on a store, from the script
+ * Receives what visitors in the US who allowed analytics do on a store, from the script
  * and from the checkout pixel. Open to anyone who has a store's public key, so
  * it never accepts an amount of money: those only come from Shopify.
  */
 export async function POST(request: NextRequest) {
+  if (isOutsideUS(request.headers)) return reply(200, { received: 0 });
+
   const raw = await request.text();
   if (raw.length > 100_000) return reply(413, { error: 'Too large' });
 
