@@ -6,7 +6,7 @@ export interface StatsCardProps {
   title: string;
   value: string | number;
   change?: number;
-  icon?: ReactNode | string;
+  icon?: ReactNode;
   subtitle?: string;
   sparklineData?: number[];
 }
@@ -16,6 +16,7 @@ export default function StatsCard({
   value,
   change,
   icon,
+  subtitle,
   sparklineData,
 }: StatsCardProps) {
   const isPositive = change !== undefined && change >= 0;
@@ -33,6 +34,7 @@ export default function StatsCard({
       <div className="flex items-end justify-between">
         <div>
           <p className="text-2xl font-bold text-gray-900">{value}</p>
+          {subtitle && <p className="mt-1 text-xs text-gray-500">{subtitle}</p>}
           {change !== undefined && (
             <div
               className={clsx(

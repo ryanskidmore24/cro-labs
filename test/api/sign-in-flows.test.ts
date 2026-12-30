@@ -9,6 +9,7 @@ import * as shopifyCallback from '@/app/api/auth/shopify/callback/route';
 import * as googleStart from '@/app/api/auth/google/route';
 import * as googleCallback from '@/app/api/auth/google/callback/route';
 import * as integrations from '@/app/api/integrations/route';
+import * as forgot from '@/app/api/auth/forgot-password/route';
 import * as tests from '@/app/api/tests/route';
 import { createAccount, request, resetDatabase, type Account } from '../helpers';
 
@@ -163,5 +164,23 @@ describe('S4: integrations', () => {
       expect((await integrations.POST(request('/api/integrations', { as: alice, json }))).status).toBeOneOf([400, 409]);
     }
     expect(await prisma.integration.count()).toBe(0);
+  });
+});
+
+describe('forgotten password', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('says so when the site cannot send email, the same for every address', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('RESEND_API_KEY', '');
+    vi.stubEnv('EMAIL_FROM', '');
+    const { email } = await prisma.user.findFirstOrThrow({ where: { id: alice.userId } });
+    const answers = await Promise.all([email, 'nobody@example.com'].map(async (address) => {
+      const res = await forgot.POST(request('/api/auth/forgot-password', { json: { email: address } }));
+      return [res.status, await res.json()];
+    }));
+    expect(answers[0]).toEqual([503, { error: expect.stringMatching(/not set up/) }]);
+    expect(answers[1]).toEqual(answers[0]);
+    expect(await prisma.user.count({ where: { resetToken: { not: null } } })).toBe(0);
   });
 });

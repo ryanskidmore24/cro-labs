@@ -38,7 +38,7 @@ export default async function TestsPage({ searchParams }: Props) {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Tests</h1>
           <p className="text-sm text-gray-500 mt-0.5">
@@ -54,7 +54,7 @@ export default async function TestsPage({ searchParams }: Props) {
       </div>
 
       {/* Status Tabs */}
-      <div className="flex gap-1 mb-4 bg-gray-100 rounded-lg p-1 w-fit">
+      <div className="flex gap-1 mb-4 bg-gray-100 rounded-lg p-1 w-fit max-w-full overflow-x-auto">
         {statuses.map((s) => {
           const isActive = s === "ALL" ? !statusFilter : statusFilter === s;
           return (
@@ -76,7 +76,7 @@ export default async function TestsPage({ searchParams }: Props) {
       {/* Test Table */}
       <div className="bg-white rounded-lg border border-gray-200">
         {tests.length > 0 ? (
-          <table className="w-full">
+          <div className="max-lg:min-h-56 max-lg:overflow-x-auto"><table className="w-full">
             <thead>
               <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-100">
                 <th className="text-left py-3 px-4">Test</th>
@@ -106,7 +106,7 @@ export default async function TestsPage({ searchParams }: Props) {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         ) : (
           <div className="p-12 text-center">
             <p className="text-gray-500 mb-3">

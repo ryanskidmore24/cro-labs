@@ -17,6 +17,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Bell,
+  Menu,
+  X,
   Search,
   ListChecks,
   CheckCircle2,
@@ -68,6 +70,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
+  /** Small screens only: there the menu slides over the page. */
+  const [menuOpen, setMenuOpen] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const [user, setUser] = useState<UserInfo | null>(null);
 
@@ -79,6 +83,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
+  function openMenu() {
+    setCollapsed(false);
+    setMenuOpen(true);
+  }
 
   async function signOut() {
     await fetch("/api/auth/signout", { method: "POST" });
@@ -97,10 +113,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex h-screen bg-gray-50">
+      {menuOpen && (
+        <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+      )}
+
       {/* Sidebar */}
       <aside
         className={`${
           collapsed ? "w-16" : "w-60"
+        } ${
+          menuOpen ? "fixed inset-y-0 left-0 z-50 md:static md:z-auto" : "max-md:hidden"
         } bg-gray-900 text-white flex flex-col transition-all duration-200 flex-shrink-0`}
       >
         {/* Logo */}
@@ -110,9 +132,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           )}
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className="p-1 rounded hover:bg-gray-800 text-gray-400 hover:text-white"
+            aria-label={collapsed ? "Expand menu" : "Collapse menu"}
+            className="max-md:hidden p-1 rounded hover:bg-gray-800 text-gray-400 hover:text-white"
           >
             {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+          </button>
+          <button onClick={() => setMenuOpen(false)} aria-label="Close menu" className="p-2 -mr-2 text-gray-400 hover:text-white md:hidden">
+            <X size={20} />
           </button>
         </div>
 
@@ -143,6 +169,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <Link
                           key={child.href}
                           href={child.href}
+                          onClick={() => setMenuOpen(false)}
                           className={`flex items-center px-4 py-2 text-xs transition-colors ${
                             pathname === child.href.split("?")[0]
                               ? "text-white bg-gray-800/50"
@@ -159,6 +186,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               ) : (
                 <Link
                   href={item.href}
+                  onClick={() => setMenuOpen(false)}
                   className={`flex items-center px-4 py-2.5 text-sm transition-colors ${
                     isActive(item.href)
                       ? "bg-gray-800 text-white border-r-2 border-blue-500"
@@ -201,9 +229,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar */}
-        <header className="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-6 flex-shrink-0">
+        <header className="h-14 bg-white border-b border-gray-200 flex items-center justify-between px-4 md:px-6 flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="relative">
+            <button onClick={openMenu} aria-label="Open menu" aria-expanded={menuOpen} className="p-2 -ml-2 text-gray-600 hover:text-gray-900 md:hidden">
+              <Menu size={20} />
+            </button>
+            <span className="font-semibold text-gray-900 md:hidden">Conversion Path</span>
+            <div className="relative max-md:hidden">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
@@ -223,7 +255,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

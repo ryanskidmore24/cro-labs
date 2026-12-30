@@ -1,5 +1,8 @@
 import { Resend } from 'resend';
 
+/** False until both email settings are in, so nobody is told to wait for an email that cannot come. */
+export const canSendEmail = () => !!process.env.RESEND_API_KEY && !!process.env.EMAIL_FROM;
+
 /** Resend reports failures in its return value instead of throwing, so check it. */
 async function send(email: { to: string; subject: string; html: string }): Promise<void> {
   const resend = new Resend(process.env.RESEND_API_KEY ?? 're_placeholder');

@@ -8,6 +8,8 @@ import InsightCard from "@/components/dashboard/InsightCard";
 import { daysRunning } from "@/components/tests/status";
 import Link from "next/link";
 import {
+  CheckCircle2,
+  Clock,
   FlaskConical,
   TrendingUp,
   Plus,
@@ -57,7 +59,7 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
           <p className="text-sm text-gray-500 mt-0.5">
@@ -84,25 +86,25 @@ export default async function DashboardPage() {
         <StatsCard
           title="Active Tests"
           value={activeTests.length.toString()}
-          icon="flask"
+          icon={<FlaskConical size={18} />}
           subtitle={`${totalTests} total`}
         />
         <StatsCard
           title="Orders (30d)"
           value={recentOrders.toLocaleString()}
-          icon="trending"
+          icon={<TrendingUp size={18} />}
           subtitle="From Shopify"
         />
         <StatsCard
           title="Completed"
           value={completedCount.toString()}
-          icon="check"
+          icon={<CheckCircle2 size={18} />}
           subtitle="Tests shipped or analyzed"
         />
         <StatsCard
           title="Avg Duration"
           value={avgDuration > 0 ? `${avgDuration.toFixed(0)}d` : "—"}
-          icon="clock"
+          icon={<Clock size={18} />}
           subtitle="Active tests"
         />
       </div>
@@ -118,7 +120,7 @@ export default async function DashboardPage() {
             </Link>
           </div>
           {activeTests.length > 0 ? (
-            <table className="w-full">
+            <div className="max-lg:min-h-56 max-lg:overflow-x-auto"><table className="w-full">
               <thead>
                 <tr className="text-xs text-gray-500 uppercase tracking-wider border-b border-gray-100">
                   <th className="text-left py-2 px-4">Test</th>
@@ -148,7 +150,7 @@ export default async function DashboardPage() {
                   );
                 })}
               </tbody>
-            </table>
+            </table></div>
           ) : (
             <div className="p-8 text-center">
               <FlaskConical size={32} className="mx-auto text-gray-300 mb-3" />

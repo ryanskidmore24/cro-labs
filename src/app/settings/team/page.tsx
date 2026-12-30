@@ -98,14 +98,14 @@ export default function TeamPage() {
           <h2 className="text-sm font-semibold text-gray-700 mb-3">Invite a teammate</h2>
           {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
           {success && <p className="text-sm text-green-600 mb-3">{success}</p>}
-          <form onSubmit={sendInvite} className="flex gap-2">
+          <form onSubmit={sendInvite} className="flex flex-wrap gap-2">
             <input
               type="email"
               value={inviteEmail}
               onChange={e => setInviteEmail(e.target.value)}
               placeholder="colleague@company.com"
               required
-              className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="flex-1 min-w-48 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
             <select
               value={inviteRole}
