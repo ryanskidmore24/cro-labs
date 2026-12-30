@@ -70,7 +70,7 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
         <Tile label="Sessions" value={count(totals.sessions)} />
         <Tile label="Users" value={count(totals.users)} note="Different browsers" />
         <Tile label="Orders" value={count(totals.orders)} />
-        <Tile label="CVR" value={totals.sessions > 0 ? `${((totals.orders / totals.sessions) * 100).toFixed(2)}%` : "—"} note="Orders per session" />
+        <Tile label="CVR" value={totals.sessions > 0 ? `${((totals.matched / totals.sessions) * 100).toFixed(2)}%` : "—"} note="Matched orders per session" />
         <Tile label="Revenue" value={money(totals.revenue, totals.currency)} note="Includes tax and shipping, less refunds" />
         <Tile label="AOV" value={totals.orders > 0 ? money(totals.revenue / totals.orders, totals.currency) : "—"} note="Revenue per order" />
         <Tile
@@ -131,14 +131,17 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
                     <Td>{count(row.addsToCart)}</Td>
                     <Td>{count(row.checkouts)}</Td>
                     <Td>{count(row.orders)}</Td>
-                    <Td>{row.sessions > 0 ? `${((row.orders / row.sessions) * 100).toFixed(2)}%` : "—"}</Td>
+                    <Td>{row.sessions > 0 ? `${((row.matched / row.sessions) * 100).toFixed(2)}%` : "—"}</Td>
                     <Td strong>{money(row.revenue, totals.currency)}</Td>
                     <Td>{row.orders > 0 ? money(row.revenue / row.orders, totals.currency) : "—"}</Td>
-                    <Td>{row.sessions > 0 ? money(row.revenue / row.sessions, totals.currency) : "—"}</Td>
+                    <Td>{row.sessions > 0 ? money(row.matchedRevenue / row.sessions, totals.currency) : "—"}</Td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {totals.matched < totals.orders && (
+              <p className="p-4 text-xs text-gray-500">CVR and revenue per session count only orders matched to a session. Orders and revenue count them all.</p>
+            )}
           </div>
         )}
       </section>
