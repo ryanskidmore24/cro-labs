@@ -8,12 +8,12 @@ import {
   Star,
   ChevronDown,
   ChevronRight,
-  GripVertical,
   Megaphone,
   HelpCircle,
   X as XIcon,
   ArrowUpRight,
 } from 'lucide-react';
+import type { DeviceTarget } from '@prisma/client';
 import type { ComponentTemplate, ComponentCategory, ComponentProp } from './types';
 
 // ============================================================
@@ -25,8 +25,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'sticky-cta',
     name: 'Sticky CTA Bar',
-    description: 'A fixed bar at the bottom of the viewport with a prominent call-to-action button.',
+    description: 'A bar with one button that stays at the bottom of the screen while shoppers scroll. For phones, where the page’s own button soon scrolls out of view.',
     category: 'conversion',
+    device: 'MOBILE',
     expectedLift: '+4-9%',
     thumbnail: '',
     configurableProps: [
@@ -44,8 +45,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'exit-intent',
     name: 'Exit Intent Overlay',
-    description: 'A modal overlay triggered when the user moves to leave the page, offering a discount or lead capture.',
+    description: 'A pop-up with an offer that appears when the mouse leaves the top of the page, as if to close the tab. Phones have no mouse, so it never appears there.',
     category: 'conversion',
+    device: 'DESKTOP',
     expectedLift: '+5-12%',
     thumbnail: '',
     configurableProps: [
@@ -73,8 +75,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'trust-badges',
     name: 'Trust Badge Row',
-    description: 'A row of trust/security badges (SSL, money-back, free returns) to increase buyer confidence.',
+    description: 'A row of three short promises, such as free returns or a money-back guarantee. Use only promises the store keeps.',
     category: 'trust',
+    device: 'ALL',
     expectedLift: '+2-5%',
     thumbnail: '',
     configurableProps: [
@@ -98,8 +101,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'countdown-timer',
     name: 'Urgency Countdown Timer',
-    description: 'A countdown timer that creates urgency for a limited-time offer.',
+    description: 'A clock counting down to the end of an offer. It starts again on every page load, so use it only for an offer that really works that way.',
     category: 'urgency',
+    device: 'ALL',
     expectedLift: '+3-8%',
     thumbnail: '',
     configurableProps: [
@@ -125,8 +129,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'free-shipping-bar',
     name: 'Free Shipping Bar',
-    description: 'A top-of-page bar showing how close the customer is to free shipping.',
+    description: 'A bar with your free shipping offer. It shows the same message to everyone and doesn’t count what is in the cart.',
     category: 'urgency',
+    device: 'ALL',
     expectedLift: '+2-6%',
     thumbnail: '',
     configurableProps: [
@@ -147,8 +152,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'social-proof-popup',
     name: 'Social Proof Popup',
-    description: 'A small toast notification showing recent purchases by other customers.',
+    description: 'A small message in the corner about a recent purchase. It shows the text you type, not live orders, so enter only a real one.',
     category: 'social-proof',
+    device: 'ALL',
     expectedLift: '+3-7%',
     thumbnail: '',
     configurableProps: [
@@ -172,8 +178,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'testimonial-carousel',
     name: 'Testimonial Carousel',
-    description: 'A rotating carousel of customer testimonials with star ratings.',
+    description: 'A block with a customer quote and five stars. The quote is an example: replace it with a real review before you launch.',
     category: 'social-proof',
+    device: 'ALL',
     expectedLift: '+2-5%',
     thumbnail: '',
     configurableProps: [
@@ -196,8 +203,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'faq-accordion',
     name: 'FAQ Accordion',
-    description: 'An expandable FAQ section to address common objections and reduce bounce.',
+    description: 'Two common questions with answers that open on click, to remove doubts such as returns and shipping time.',
     category: 'content',
+    device: 'ALL',
     expectedLift: '+1-4%',
     thumbnail: '',
     configurableProps: [
@@ -221,8 +229,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'comparison-table',
     name: 'Comparison Table',
-    description: 'A side-by-side comparison table highlighting your product vs competitors.',
+    description: 'A table that compares your product with others on four points. The points are examples: change them to ones you can prove.',
     category: 'content',
+    device: 'ALL',
     expectedLift: '+3-7%',
     thumbnail: '',
     configurableProps: [
@@ -256,8 +265,9 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
   {
     id: 'announcement-banner',
     name: 'Announcement Banner',
-    description: 'A dismissible top-of-page banner for sales, announcements, or promos.',
+    description: 'A banner with a sale, code or announcement, which shoppers can close.',
     category: 'navigation',
+    device: 'ALL',
     expectedLift: '+1-3%',
     thumbnail: '',
     configurableProps: [
@@ -274,6 +284,18 @@ export const CRO_COMPONENTS: ComponentTemplate[] = [
       </div>`,
   },
 ];
+
+/** What to offer for a test: parts for its device, and parts that fit every device. */
+export const componentsFor = (device: DeviceTarget) => CRO_COMPONENTS.filter((c) => c.device === 'ALL' || c.device === device);
+
+const DEVICE_LABEL = { ALL: 'All devices', MOBILE: 'Mobile only', DESKTOP: 'Desktop only' } as const;
+
+const TEST_LABEL: Record<DeviceTarget, string> = {
+  ALL: 'This test runs on all devices.',
+  MOBILE: 'This test runs on phones only.',
+  DESKTOP: 'This test runs on desktop only.',
+  TABLET: 'This test runs on tablets only.',
+};
 
 // ============================================================
 // Category metadata
@@ -293,15 +315,19 @@ const CATEGORY_META: Record<ComponentCategory, { label: string; icon: React.Reac
 // ============================================================
 
 interface ComponentLibraryProps {
+  /** The devices the test runs on. */
+  testDevice: DeviceTarget;
   onInsert: (template: ComponentTemplate, resolvedProps: Record<string, string | number | boolean>) => void;
 }
 
-export default function ComponentLibrary({ onInsert }: ComponentLibraryProps) {
-  const [expandedCategory, setExpandedCategory] = useState<ComponentCategory | null>('conversion');
+export default function ComponentLibrary({ testDevice, onInsert }: ComponentLibraryProps) {
   const [configuringTemplate, setConfiguringTemplate] = useState<ComponentTemplate | null>(null);
   const [propValues, setPropValues] = useState<Record<string, string | number | boolean>>({});
 
-  const categories = Object.keys(CATEGORY_META) as ComponentCategory[];
+  const offered = componentsFor(testDevice);
+  const left = CRO_COMPONENTS.filter((c) => !offered.includes(c));
+  const categories = (Object.keys(CATEGORY_META) as ComponentCategory[]).filter((cat) => offered.some((c) => c.category === cat));
+  const [expandedCategory, setExpandedCategory] = useState<ComponentCategory | null>(categories[0]);
 
   function openConfigurator(tpl: ComponentTemplate) {
     const defaults: Record<string, string | number | boolean> = {};
@@ -357,13 +383,13 @@ export default function ComponentLibrary({ onInsert }: ComponentLibraryProps) {
     <div className="flex flex-col h-full">
       <div className="p-3 border-b border-gray-200">
         <h3 className="text-sm font-semibold text-gray-900">Component Library</h3>
-        <p className="text-xs text-gray-500 mt-0.5">Drag or click to add CRO components</p>
+        <p className="text-xs text-gray-500 mt-0.5">Click to add a component. {TEST_LABEL[testDevice]}</p>
       </div>
 
       <div className="flex-1 overflow-y-auto">
         {categories.map((cat) => {
           const meta = CATEGORY_META[cat];
-          const items = CRO_COMPONENTS.filter((c) => c.category === cat);
+          const items = offered.filter((c) => c.category === cat);
           const isOpen = expandedCategory === cat;
 
           return (
@@ -383,23 +409,20 @@ export default function ComponentLibrary({ onInsert }: ComponentLibraryProps) {
                   {items.map((tpl) => (
                     <div
                       key={tpl.id}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('application/cro-component', tpl.id);
-                        e.dataTransfer.effectAllowed = 'copy';
-                      }}
                       onClick={() => openConfigurator(tpl)}
                       className="flex items-start gap-3 px-3 py-2.5 cursor-pointer hover:bg-blue-50 border-b border-gray-100 group"
                     >
-                      <GripVertical size={14} className="mt-0.5 text-gray-300 group-hover:text-gray-500 shrink-0" />
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-gray-800 truncate">{tpl.name}</span>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-sm font-medium text-gray-800">{tpl.name}</span>
                           <span className="text-[10px] font-semibold text-green-700 bg-green-100 px-1.5 py-0.5 rounded-full whitespace-nowrap">
                             {tpl.expectedLift}
                           </span>
+                          <span className="text-[10px] font-medium text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+                            {DEVICE_LABEL[tpl.device]}
+                          </span>
                         </div>
-                        <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{tpl.description}</p>
+                        <p className="text-xs text-gray-500 mt-1">{tpl.description}</p>
                       </div>
                       <ArrowUpRight size={14} className="mt-0.5 text-gray-300 group-hover:text-blue-500 shrink-0" />
                     </div>
@@ -409,6 +432,16 @@ export default function ComponentLibrary({ onInsert }: ComponentLibraryProps) {
             </div>
           );
         })}
+
+        {left.length > 0 && (
+          <div className="p-3 text-xs text-gray-500">
+            <p className="font-medium text-gray-700">Not offered for this test</p>
+            <ul className="mt-1 space-y-1">
+              {left.map((c) => <li key={c.id}>{c.name}: {DEVICE_LABEL[c.device].toLowerCase()}</li>)}
+            </ul>
+            <p className="mt-2">To use one, create a test for that device.</p>
+          </div>
+        )}
       </div>
     </div>
   );

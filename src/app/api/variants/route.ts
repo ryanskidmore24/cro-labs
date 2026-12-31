@@ -37,12 +37,12 @@ export async function GET(req: NextRequest) {
       test: { id: query.data.testId, organizationId: member.orgId },
     },
     orderBy: { createdAt: 'asc' },
-    include: { test: { select: { name: true, status: true } } },
+    include: { test: { select: { name: true, status: true, deviceTarget: true } } },
   });
   if (!variant) return notFound();
 
   const { test, ...rest } = variant;
-  return NextResponse.json({ variant: rest, testName: test.name, editable: isEditable(test.status) && canEdit(member) });
+  return NextResponse.json({ variant: rest, testName: test.name, deviceTarget: test.deviceTarget, editable: isEditable(test.status) && canEdit(member) });
 }
 
 const UpdateSchema = z.object({

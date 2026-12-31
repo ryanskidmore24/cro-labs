@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback, useEffect } from 'react';
+import type { DeviceTarget } from '@prisma/client';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -27,6 +28,8 @@ interface VisualBuilderProps {
   testId: string;
   testName: string;
   targetUrl: string;
+  /** The devices the test runs on. */
+  testDevice: DeviceTarget;
   variant: { id: string; name: string; domChanges: BuilderChange[] };
   /** False once the test has started, or for a view-only role. */
   editable: boolean;
@@ -43,10 +46,10 @@ interface BuilderState {
   error: string | null;
 }
 
-export default function VisualBuilder({ testId, testName, targetUrl, variant, editable }: VisualBuilderProps) {
+export default function VisualBuilder({ testId, testName, targetUrl, testDevice, variant, editable }: VisualBuilderProps) {
   const [state, setState] = useState<BuilderState>({
     mode: 'live',
-    device: 'desktop',
+    device: testDevice === 'ALL' ? 'desktop' : (testDevice.toLowerCase() as DevicePreview),
     changes: variant.domChanges,
     undoStack: [],
     redoStack: [],
@@ -274,6 +277,7 @@ export default function VisualBuilder({ testId, testName, targetUrl, variant, ed
           <LiveEditor
             targetUrl={targetUrl}
             device={state.device}
+            testDevice={testDevice}
             changes={state.changes}
             onAddChange={addChange}
           />
@@ -281,6 +285,7 @@ export default function VisualBuilder({ testId, testName, targetUrl, variant, ed
           <CanvasEditor
             targetUrl={targetUrl}
             device={state.device}
+            testDevice={testDevice}
             changes={state.changes}
             onAddChange={addChange}
           />

@@ -1,5 +1,6 @@
 'use client';
 
+import type { DeviceTarget } from '@prisma/client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -15,6 +16,7 @@ import type { BuilderChange, DomChange } from '@/components/builder/types';
 interface LoadedVariant {
   variant: { id: string; name: string; domChanges: DomChange[] | null };
   testName: string;
+  deviceTarget: DeviceTarget;
   editable: boolean;
 }
 
@@ -59,6 +61,7 @@ function BuilderInner() {
       testId={testId}
       testName={data.testName}
       targetUrl={url}
+      testDevice={data.deviceTarget}
       variant={{ id: data.variant.id, name: data.variant.name, domChanges }}
       editable={data.editable}
     />

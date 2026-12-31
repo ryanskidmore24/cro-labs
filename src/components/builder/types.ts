@@ -2,6 +2,7 @@
 // Visual Builder — shared types
 // ============================================================
 
+import type { DeviceTarget } from '@prisma/client';
 import type { DomChange } from '@/lib/experiments/dom-changes';
 
 export type { DomChange };
@@ -72,6 +73,8 @@ export interface ComponentTemplate {
   name: string;
   description: string;
   category: ComponentCategory;
+  /** The only device it makes sense on, or ALL for something that fits the whole site. */
+  device: Extract<DeviceTarget, 'ALL' | 'MOBILE' | 'DESKTOP'>;
   /** Expected conversion lift label, e.g. "+3-8%". */
   expectedLift: string;
   /** SVG or data-uri thumbnail. */
