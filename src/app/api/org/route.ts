@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getMemberFromRequest } from '@/lib/auth/member';
 import { prisma } from '@/lib/prisma';
+import { ResultRulesSchema } from '@/lib/stats/rules';
 import { generateSlug } from '@/lib/auth/tokens';
 
 const PatchSchema = z.object({
   name: z.string().min(1).max(100).optional(),
+  resultRules: ResultRulesSchema.optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -43,6 +45,13 @@ export async function PATCH(req: NextRequest) {
       where: { slug: newSlug, id: { not: session.orgId } },
     });
     updates.slug = conflict ? `${newSlug}-${Date.now().toString(36)}` : newSlug;
+  }
+
+  if (parsed.data.resultRules) {
+    updates.resultRules = parsed.data.resultRules;
+    await prisma.auditLog.create({
+      data: { organizationId: session.orgId, userId: session.userId, action: 'org.rules', entityType: 'organization', entityId: session.orgId, details: { rules: parsed.data.resultRules } },
+    });
   }
 
   const org = await prisma.organization.update({

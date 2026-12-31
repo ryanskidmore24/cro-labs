@@ -154,6 +154,8 @@ model Organization {
   stripeSubscriptionId  String?   @unique @map("stripe_subscription_id")
   subscriptionStatus    String?   @map("subscription_status")
   subscriptionPeriodEnd DateTime? @map("subscription_period_end")
+  /// When test results count (src/lib/stats/rules.ts). Null for the defaults.
+  resultRules           Json?     @map("result_rules")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
 
@@ -275,6 +277,8 @@ model Test {
   endedAt              DateTime?       @map("ended_at")
   /// The results page as it was before old visitor data was deleted (src/lib/data/cleanup.ts). Null until then.
   finalResults         Json?           @map("final_results")
+  /// This test's own result rules. Null to follow the workspace.
+  resultRules          Json?           @map("result_rules")
 
   organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   owner            User?             @relation(fields: [ownerId], references: [id])

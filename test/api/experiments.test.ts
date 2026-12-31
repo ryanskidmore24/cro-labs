@@ -5,6 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { assignVariant } from '@/lib/experiments/bucketing';
 import { computeTestResults, shouldAutoPromote } from '@/lib/stats';
 import { persistSignals } from '@/lib/ai/friction-detector';
+import * as org from '@/app/api/org/route';
+import * as rules from '@/app/api/tests/[id]/rules/route';
 import * as status from '@/app/api/tests/[id]/status/route';
 import * as tests from '@/app/api/tests/route';
 import * as variants from '@/app/api/variants/route';
@@ -210,6 +212,31 @@ describe('B6: results', () => {
     await adds(people('v', 300));
     expect((await computeTestResults(test.id)).split.status).toBe('mismatch');
     expect(await shouldAutoPromote(test.id)).toMatchObject({ promote: false, reason: expect.stringContaining('split') });
+  });
+});
+
+describe('result rules', () => {
+  const RULES = { minVisitors: 2000, minConversions: 80, minDays: 14, confidence: 90 };
+  const put = (as: Account, id: string, value: unknown) =>
+    rules.PUT(request(`/api/tests/${id}/rules`, { as, method: 'PUT', json: { rules: value } }), { params: Promise.resolve({ id }) });
+
+  it('can be set for the workspace by an admin, and for one test by an editor', async () => {
+    const patch = (as: Account, resultRules: unknown) => org.PATCH(request('/api/org', { as, method: 'PATCH', json: { resultRules } }));
+    expect((await patch(alice, RULES)).status).toBe(200);
+    expect((await patch(alice, { ...RULES, minDays: 0 })).status).toBe(400);
+    expect((await patch(await createAccount('member', { role: 'MEMBER' }), RULES)).status).toBe(403);
+    expect(await prisma.organization.findUnique({ where: { id: alice.orgId } })).toMatchObject({ resultRules: RULES, name: 'alice' });
+
+    const test = await createTest(alice);
+    const saved = async () => (await prisma.test.findUnique({ where: { id: test.id } }))!.resultRules;
+    expect((await put(alice, test.id, { ...RULES, confidence: 99 })).status).toBe(200);
+    expect(await saved()).toEqual({ ...RULES, confidence: 99 });
+    expect((await put(alice, test.id, { ...RULES, confidence: 40 })).status).toBe(400);
+    expect((await put(await createAccount('viewer', { role: 'VIEWER' }), test.id, null)).status).toBe(403);
+    expect((await put(await createAccount('stranger'), test.id, null)).status).toBe(404);
+    expect(await saved()).not.toBeNull();
+    expect((await put(alice, test.id, null)).status).toBe(200);
+    expect(await saved()).toBeNull();
   });
 });
 

@@ -17,6 +17,7 @@ export type {
 } from './types';
 
 import { Prisma } from '@prisma/client';
+import { progress, rulesFor } from './rules';
 import { prisma } from '@/lib/prisma';
 import { checkSplit } from './srm';
 import {
@@ -245,12 +246,21 @@ export async function refreshRunningResults(organizationId: string): Promise<voi
   }
 }
 
-/** Prisma `results` argument that picks the best-performing non-control variant. */
-export const BEST_VARIANT_RESULT = {
-  where: { variant: { isControl: false } },
-  orderBy: { bayesianProbability: { sort: 'desc', nulls: 'last' } },
-  take: 1,
-} satisfies Prisma.TestResultFindManyArgs;
+/** The best version's saved result, for lists. Null while the test has too little data to say. */
+export function bestResult<R extends { impressions: number; conversions: number; bayesianProbability: number | null }>(
+  test: { startedAt: Date | null; endedAt: Date | null; resultRules: unknown; results: R[] },
+  workspaceRules: unknown,
+): R | null {
+  if (!progress(rulesFor(test.resultRules, workspaceRules), test, test.results).ready) return null;
+  return bestOf(test.results);
+}
+
+export function bestOf<R extends { bayesianProbability: number | null }>(results: R[]): R | null {
+  return results.reduce<R | null>(
+    (best, r) => (r.bayesianProbability !== null && r.bayesianProbability > (best?.bayesianProbability ?? -1) ? r : best),
+    null,
+  );
+}
 
 // ---------------------------------------------------------------------------
 // shouldAutoPromote — checks if test meets auto-promotion criteria
