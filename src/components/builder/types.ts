@@ -63,10 +63,16 @@ export type ComponentCategory =
 export interface ComponentProp {
   name: string;
   label: string;
-  type: 'text' | 'color' | 'number' | 'select' | 'boolean' | 'url';
+  type: 'text' | 'color' | 'select' | 'boolean' | 'datetime';
   defaultValue: string | number | boolean;
   options?: string[]; // for select type
+  /** An example, shown while the field is empty. It is never used as the value. */
+  placeholder?: string;
+  required?: boolean;
+  help?: string;
 }
+
+export type PropValues = Record<string, string | number | boolean>;
 
 export interface ComponentTemplate {
   id: string;
@@ -75,14 +81,11 @@ export interface ComponentTemplate {
   category: ComponentCategory;
   /** The only device it makes sense on, or ALL for something that fits the whole site. */
   device: Extract<DeviceTarget, 'ALL' | 'MOBILE' | 'DESKTOP'>;
-  /** Expected conversion lift label, e.g. "+3-8%". */
-  expectedLift: string;
-  /** SVG or data-uri thumbnail. */
-  thumbnail: string;
-  /** Function that returns the final HTML given resolved props. */
-  buildHTML: (props: Record<string, string | number | boolean>) => string;
-  /** Default CSS to inject alongside the component. */
-  defaultCSS: string;
+  placement: 'page-start' | 'page-end' | 'selection';
+  /** Why values can't be used, for more than an empty field. */
+  check?: (props: PropValues) => string | null;
+  /** The HTML for values that are already escaped. Call it through renderComponent. */
+  buildHTML: (props: PropValues) => string;
   /** Schema of configurable props. */
   configurableProps: ComponentProp[];
 }

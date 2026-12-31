@@ -59,6 +59,8 @@ async function store(as: Account) {
   for (const path of ['/products/a', '/products/b', '/products/c']) await visits(as, path, GOOD);
   await visits(as, '/products/bad', BAD);
   await prisma.integration.create({ data: { organizationId: as.orgId, type: 'SHOPIFY', enabled: true, accessToken: 'x', metadata: { shop: 'boards.myshopify.com' } } });
+  // A live database keeps statistics up to date by itself. Without them these queries take 20 times as long.
+  await prisma.$executeRaw`ANALYZE`;
 }
 
 const idea = { title: 'Move reviews up', change: 'Move the reviews above the description.', why: 'Few add to cart.', effort: 'LOW', sections: ['reviews', 'made_up'], newCode: false, directFix: false };

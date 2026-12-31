@@ -4,8 +4,9 @@ import type { DeviceTarget } from '@prisma/client';
 import { useState } from 'react';
 import { v4 as uuid } from 'uuid';
 import { MousePointerClick, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
-import type { BuilderChange, ComponentTemplate, DevicePreview, ElementSelection } from './types';
+import type { BuilderChange, ComponentTemplate, PropValues, DevicePreview, ElementSelection } from './types';
 import ComponentLibrary from './ComponentLibrary';
+import { placeFor, renderComponent } from './templates';
 import ElementEditor from './ElementEditor';
 import PageFrame from './PageFrame';
 
@@ -36,14 +37,13 @@ export default function LiveEditor({ targetUrl, device, testDevice, changes, onA
 
   function handleInsertComponent(
     template: ComponentTemplate,
-    resolvedProps: Record<string, string | number | boolean>,
+    resolvedProps: PropValues,
   ) {
     onAddChange({
       id: uuid(),
-      selector: selection?.selector ?? 'body',
+      ...placeFor(template, selection?.selector),
       action: 'insert',
-      html: template.buildHTML(resolvedProps),
-      position: selection ? 'after' : 'append',
+      html: renderComponent(template, resolvedProps),
     });
     setShowComponents(false);
   }
