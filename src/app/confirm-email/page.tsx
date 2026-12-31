@@ -1,13 +1,13 @@
 import { redirect } from "next/navigation";
 import { Mail } from "lucide-react";
 import ConfirmEmailActions from "@/components/shared/ConfirmEmailActions";
-import { getSession } from "@/lib/auth/session";
+import { getSession, isCurrent } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 
 export default async function ConfirmEmailPage({ searchParams }: { searchParams: Promise<{ problem?: string }> }) {
   const session = await getSession();
-  const user = session && (await prisma.user.findUnique({ where: { id: session.userId }, select: { email: true, emailVerified: true } }));
-  if (!user) redirect("/login");
+  const user = session && (await prisma.user.findUnique({ where: { id: session.userId }, select: { email: true, emailVerified: true, sessionsValidFrom: true } }));
+  if (!user || !isCurrent(session, user)) redirect("/login");
   if (user.emailVerified) redirect("/dashboard");
   const { problem } = await searchParams;
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resendConfirmation } from '@/lib/auth/confirm-email';
-import { getSessionFromRequest } from '@/lib/auth/session';
+import { getSessionFromRequest, isCurrent } from '@/lib/auth/session';
 import { rateLimiter } from '@/lib/net/rate-limit';
 import { requestOrigin } from '@/lib/net/request-origin';
 import { prisma } from '@/lib/prisma';
@@ -29,7 +29,8 @@ const withinLimit = rateLimiter(5, 3_600_000);
 /** POST /api/auth/verify-email: sends the signed-in person another link. */
 export async function POST(req: NextRequest) {
   const session = await getSessionFromRequest(req);
-  if (!session) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
+  const user = session && (await prisma.user.findUnique({ where: { id: session.userId }, select: { sessionsValidFrom: true } }));
+  if (!user || !isCurrent(session, user)) return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
   if (!withinLimit(session.userId)) {
     return NextResponse.json({ error: 'That is a lot of emails. Please try again in an hour.' }, { status: 429 });
   }

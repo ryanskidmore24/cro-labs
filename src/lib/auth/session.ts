@@ -35,6 +35,12 @@ export async function verifySession(token: string): Promise<SessionPayload | nul
   }
 }
 
+/** False for a sign-in from before the person last reset their password. Tokens only carry whole seconds. */
+export function isCurrent(session: SessionPayload, user: { sessionsValidFrom: Date | null }): boolean {
+  if (!user.sessionsValidFrom) return true;
+  return (session.iat ?? 0) >= Math.floor(user.sessionsValidFrom.getTime() / 1000);
+}
+
 export async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;

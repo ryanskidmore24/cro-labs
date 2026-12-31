@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { redirect } from 'next/navigation';
 import type { OrgRole } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { getSession, getSessionFromRequest, type SessionPayload } from './session';
+import { getSession, getSessionFromRequest, isCurrent, type SessionPayload } from './session';
 
 export interface MemberSession {
   userId: string;
@@ -14,7 +14,7 @@ export interface MemberSession {
 /**
  * The session cookie lasts 30 days and only says who someone was when they
  * signed in. Check the membership table every time, so that removing someone
- * from a team or changing their role takes effect immediately.
+ * from a team, changing their role or resetting a password takes effect immediately.
  *
  * Someone who has not confirmed their email address is not a member yet.
  */
@@ -22,9 +22,9 @@ async function verifyMembership(session: SessionPayload | null): Promise<MemberS
   if (!session?.userId || !session.orgId) return null;
   const membership = await prisma.organizationMember.findUnique({
     where: { organizationId_userId: { organizationId: session.orgId, userId: session.userId } },
-    select: { role: true, user: { select: { emailVerified: true } } },
+    select: { role: true, user: { select: { emailVerified: true, sessionsValidFrom: true } } },
   });
-  if (!membership) return null;
+  if (!membership || !isCurrent(session, membership.user)) return null;
   if (!membership.user.emailVerified) return 'unconfirmed';
   return { userId: session.userId, orgId: session.orgId, email: session.email, orgRole: membership.role };
 }

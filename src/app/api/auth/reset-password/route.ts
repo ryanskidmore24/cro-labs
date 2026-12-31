@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
+import { clearSessionCookie } from '@/lib/auth/session';
 
 const Schema = z.object({
   token: z.string().min(1),
@@ -27,8 +28,17 @@ export async function POST(req: NextRequest) {
   await prisma.user.update({
     where: { id: user.id },
     // The link went to their address, so it confirms that too
-    data: { passwordHash, resetToken: null, resetTokenExpiresAt: null, emailVerified: true },
+    data: {
+      passwordHash,
+      resetToken: null,
+      resetTokenExpiresAt: null,
+      emailVerified: true,
+      // Signs out every device, in case someone else was in the account
+      sessionsValidFrom: new Date(),
+    },
   });
 
-  return NextResponse.json({ ok: true });
+  const res = NextResponse.json({ ok: true });
+  clearSessionCookie(res);
+  return res;
 }

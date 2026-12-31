@@ -210,10 +210,10 @@ describe('confirming an email address', () => {
   });
 
   it('counts a password reset as confirmation, because that link was emailed too', async () => {
-    const jo = await join();
+    await join();
     await prisma.user.updateMany({ data: { resetToken: 'reset', resetTokenExpiresAt: new Date(Date.now() + 60_000) } });
     await resetPassword(request('/api/auth/reset-password', { json: { token: 'reset', password: 'another one' } }));
-    expect(await jo.canUse()).toBe(true);
+    expect((await prisma.user.findFirstOrThrow()).emailVerified).toBe(true);
   });
 
   it('limits how many accounts one address can make', async () => {

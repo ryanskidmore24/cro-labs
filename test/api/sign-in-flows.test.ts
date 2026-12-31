@@ -10,6 +10,11 @@ import * as googleStart from '@/app/api/auth/google/route';
 import * as googleCallback from '@/app/api/auth/google/callback/route';
 import * as integrations from '@/app/api/integrations/route';
 import * as forgot from '@/app/api/auth/forgot-password/route';
+import * as reset from '@/app/api/auth/reset-password/route';
+import * as signin from '@/app/api/auth/signin/route';
+import * as verifyEmail from '@/app/api/auth/verify-email/route';
+import * as acceptInvite from '@/app/api/org/invite/accept/route';
+import { createSession } from '@/lib/auth/session';
 import * as tests from '@/app/api/tests/route';
 import { createAccount, request, resetDatabase, type Account } from '../helpers';
 
@@ -182,5 +187,42 @@ describe('forgotten password', () => {
     expect(answers[0]).toEqual([503, { error: expect.stringMatching(/not set up/) }]);
     expect(answers[1]).toEqual(answers[0]);
     expect(await prisma.user.count({ where: { resetToken: { not: null } } })).toBe(0);
+  });
+
+  describe('after a reset', () => {
+    const list = (cookie: string) => tests.GET(request('/api/tests', { cookie })).then((r) => r.status);
+    /** Someone who signed in a minute ago, on another device. */
+    const earlier = async (account: Account) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 60_000 });
+      const token = await createSession({ userId: account.userId, orgId: account.orgId, email: account.email, orgRole: 'OWNER' });
+      vi.useRealTimers();
+      return `cro_session=${token}`;
+    };
+    const resetPassword = async (account: Account) => {
+      await prisma.user.update({ where: { id: account.userId }, data: { resetToken: 'reset', resetTokenExpiresAt: new Date(Date.now() + 60_000) } });
+      return reset.POST(request('/api/auth/reset-password', { json: { token: 'reset', password: 'a new password' } }));
+    };
+
+    it('signs out every device, and lets the new password in', async () => {
+      const [old, other] = [await earlier(alice), await earlier(mallory)];
+      expect(await list(old)).toBe(200);
+      const res = await resetPassword(alice);
+      expect(cookieOf(res)).toBe('cro_session=');
+      expect(await list(old)).toBe(401);
+      expect(await list(other)).toBe(200);
+
+      const again = await signin.POST(request('/api/auth/signin', { json: { email: alice.email, password: 'a new password' } }));
+      expect(await list(cookieOf(again))).toBe(200);
+    });
+
+    it('refuses an old sign-in for invites and confirmation emails too', async () => {
+      const old = await earlier(alice);
+      await resetPassword(alice);
+      await prisma.orgInvite.create({
+        data: { organizationId: mallory.orgId, email: alice.email, role: 'ADMIN', token: 'invite', expiresAt: new Date(Date.now() + 60_000) },
+      });
+      expect((await acceptInvite.POST(request('/api/org/invite/accept', { cookie: old, json: { token: 'invite' } }))).status).toBe(401);
+      expect((await verifyEmail.POST(request('/api/auth/verify-email', { method: 'POST', cookie: old }))).status).toBe(401);
+    });
   });
 });
