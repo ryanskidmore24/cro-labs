@@ -6,10 +6,13 @@ import { isOutsideUS } from '@/lib/net/region';
 import { rateLimiter } from '@/lib/net/rate-limit';
 import { attribute } from '@/lib/tracking/attribution';
 import { LANDING_PARAMS, safePath } from '@/lib/tracking/landing';
-import { linkPurchase, purchaseKey, TRACKING_ID } from '@/lib/tracking/orders';
+import { linkPurchase, purchaseKey, savePixelOrder, TRACKING_ID } from '@/lib/tracking/orders';
 
 const trackingId = z.string().regex(TRACKING_ID);
 const text = z.string().max(500);
+
+/** More than this for one order is a mistake or a fake. */
+const MAX_ORDER = 100_000;
 
 /** Every kind of event may only carry the details listed for it, so nothing a shopper typed can slip in. */
 const DETAILS = {
@@ -19,7 +22,13 @@ const DETAILS = {
   VARIANT_SELECT: z.object({ product: text, variantId: text }),
   ADD_TO_CART: z.object({ product: text.optional(), variantId: text.optional(), quantity: z.number().int().positive().max(100_000).optional() }),
   CHECKOUT_START: z.object({}),
-  PURCHASE: z.object({ orderId: z.string().regex(/^\d{1,30}$/) }),
+  PURCHASE: z.object({
+    orderId: z.string().regex(/^\d{1,30}$/),
+    // Sent by the current pixel. Older copies only name the order.
+    total: z.number().min(0).max(MAX_ORDER).optional(),
+    currency: z.string().regex(/^[A-Z]{3}$/).optional(),
+    test: z.boolean().optional(),
+  }),
 } as const;
 
 const EventSchema = z
@@ -69,7 +78,7 @@ const BOTS = /bot\b|crawl|spider|slurp|headless|lighthouse|pingdom|facebookexter
  *
  * Receives what visitors in the US who allowed analytics do on a store, from the script
  * and from the checkout pixel. Open to anyone who has a store's public key, so
- * it never accepts an amount of money: those only come from Shopify.
+ * amounts from the pixel are checked, and used only while Shopify itself is not connected.
  */
 export async function POST(request: NextRequest) {
   if (isOutsideUS(request.headers)) return reply(200, { received: 0 });
@@ -107,12 +116,20 @@ export async function POST(request: NextRequest) {
         key: 'orderId' in event.data ? purchaseKey(event.data.orderId) : `${session.id}:${event.key}`,
         type: event.type,
         path: event.path ? safePath(event.path) : null,
-        data: event.data as Prisma.InputJsonObject,
+        // A sale's amount belongs to the order, which is the one place it is kept
+        data: ('orderId' in event.data ? { orderId: event.data.orderId } : event.data) as Prisma.InputJsonObject,
         occurredAt: new Date(now - event.age),
       })),
       skipDuplicates: true,
     });
-    for (const event of events) if ('orderId' in event.data) await linkPurchase(organizationId, event.data.orderId);
+    for (const { data, age } of events) {
+      if (!('orderId' in data)) continue;
+      const { orderId, total, currency, test = false } = data;
+      if (total !== undefined && currency) {
+        await savePixelOrder(organizationId, { orderId, total, currency, test, placedAt: new Date(now - age) });
+      }
+      await linkPurchase(organizationId, orderId);
+    }
     return reply(200, { received: count });
   } catch (err) {
     console.error('[collect] Could not save:', err);

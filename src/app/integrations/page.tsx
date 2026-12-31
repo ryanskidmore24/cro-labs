@@ -87,6 +87,7 @@ const INTEGRATIONS: IntegrationDef[] = [
     ],
   },
   {
+    // Sales come from the checkout pixel. Shown only to stores that connected before.
     type: "SHOPIFY",
     name: "Shopify",
     description: "Orders and revenue, matched to the ad and session they came from",
@@ -218,7 +219,7 @@ function Integrations() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {INTEGRATIONS.map((integration) => {
+        {INTEGRATIONS.filter((i) => i.type !== "SHOPIFY" || connections.SHOPIFY?.enabled).map((integration) => {
           const conn = connections[integration.type];
           const connected = !!conn?.enabled;
           const values: Record<string, string | undefined> = conn?.metadata ?? {};

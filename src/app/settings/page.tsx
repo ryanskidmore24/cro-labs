@@ -11,7 +11,7 @@ import { rulesFor } from "@/lib/stats/rules";
 const LINKS = [
   { href: "/settings/snippet", icon: Code2, title: "Snippet", text: "Your key and how to install it on your store" },
   { href: "/settings/tracking", icon: Radar, title: "Tracking", text: "Checkout pixel, ad links and whether data is arriving" },
-  { href: "/integrations", icon: Plug, title: "Integrations", text: "Google Analytics, Search Console, Clarity and Shopify" },
+  { href: "/integrations", icon: Plug, title: "Integrations", text: "Google Analytics, Search Console, Clarity and ad accounts" },
   { href: "/settings/team", icon: Users, title: "Team", text: "Members, roles and invites" },
   { href: "/settings/billing", icon: CreditCard, title: "Billing", text: "Your plan and payment details" },
 ];

@@ -95,7 +95,7 @@ export default async function DashboardPage() {
           title="Orders (30d)"
           value={recentOrders.toLocaleString()}
           icon={<TrendingUp size={18} />}
-          subtitle="From Shopify"
+          subtitle="Recorded on your store"
         />
         <StatsCard
           title="Completed"

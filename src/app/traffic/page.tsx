@@ -50,7 +50,7 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Traffic</h1>
-          <p className="mt-0.5 text-sm text-gray-500">Visits that allowed analytics, and every order from Shopify</p>
+          <p className="mt-0.5 text-sm text-gray-500">{source ? "Visits that allowed analytics, and every order from Shopify" : "Visits and sales that allowed analytics"}</p>
         </div>
         <nav aria-label="Period" className="flex rounded-lg border border-gray-200 bg-white p-0.5 text-sm">
           {PERIODS.map((d) => (
@@ -71,13 +71,15 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
         <Tile label="Users" value={count(totals.users)} note="Different browsers" />
         <Tile label="Orders" value={count(totals.orders)} />
         <Tile label="CVR" value={totals.sessions > 0 ? `${((totals.matched / totals.sessions) * 100).toFixed(2)}%` : "—"} note="Matched orders per session" />
-        <Tile label="Revenue" value={money(totals.revenue, totals.currency)} note="Includes tax and shipping, less refunds" />
+        <Tile label="Revenue" value={money(totals.revenue, totals.currency)} note={source ? "Includes tax and shipping, less refunds" : "Includes tax and shipping. Refunds are not taken off"} />
         <Tile label="AOV" value={totals.orders > 0 ? money(totals.revenue / totals.orders, totals.currency) : "—"} note="Revenue per order" />
-        <Tile
-          label="Orders matched to a session"
-          value={totals.orders > 0 ? `${Math.round((totals.matched / totals.orders) * 100)}%` : "—"}
-          note="The rest declined analytics or were not placed in the online store"
-        />
+        {source && (
+          <Tile
+            label="Orders matched to a session"
+            value={totals.orders > 0 ? `${Math.round((totals.matched / totals.orders) * 100)}%` : "—"}
+            note="The rest declined analytics or were not placed in the online store"
+          />
+        )}
       </dl>
 
       <section className="rounded-lg border border-gray-200 bg-white">
@@ -153,8 +155,8 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
             {source ? (
               <CheckResult last={source.last} />
             ) : (
-              <p className="mt-1 text-xs text-gray-500">
-                <Link href="/integrations" className="text-blue-600 hover:underline">Connect Shopify</Link> to see orders and revenue.
+              <p className="mt-1 max-w-2xl text-xs text-gray-500">
+                As the <Link href="/settings/tracking" className="text-blue-600 hover:underline">checkout pixel</Link> saw them. Expect fewer than Shopify shows: shoppers who decline analytics are missing, and refunds, cancellations and later changes are not included.
               </p>
             )}
           </div>
@@ -204,7 +206,7 @@ export default async function TrafficPage({ searchParams }: { searchParams: Prom
                 ))}
               </tbody>
             </table>
-            {days > 30 && <p className="p-4 text-xs text-gray-500">Orders placed more than 30 days before you connected Shopify are not included.</p>}
+            {source && days > 30 && <p className="p-4 text-xs text-gray-500">Orders placed more than 30 days before you connected Shopify are not included.</p>}
             {orders.length === 50 && <p className="p-4 text-xs text-gray-500">Showing the latest 50 orders. The totals above include all of them.</p>}
           </div>
         )}

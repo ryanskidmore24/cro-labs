@@ -74,7 +74,7 @@ export default function PricingPage() {
               { q: "What happens to my data if I downgrade?", a: "Your data is always safe. You keep all your tests and results. You just can't launch another test while you are at your plan's limit." },
               { q: "Can I try it first?", a: "Yes. The Free plan has no time limit and doesn't need a card." },
               { q: "What does the snippet store about visitors?", a: "A random visitor ID in a first-party cookie, and which test version that visitor saw. It sends this to Conversion Path only. Check whether your store needs cookie consent for it." },
-              { q: "Does it work on Shopify?", a: "Yes. Paste the snippet into your theme.liquid file and it runs on every page of your storefront. Shopify's checkout pages are not included." },
+              { q: "Does it work on Shopify?", a: "Yes. Paste the snippet into your theme.liquid file and it runs on every page of your storefront. A second piece of code, pasted into Shopify's Customer events settings, records checkouts and sales. There is no app to install. Tests don't run on Shopify's checkout pages." },
             ].map((faq) => (
               <div key={faq.q} className="bg-white rounded-xl border border-gray-100 p-5">
                 <p className="font-medium text-gray-900 mb-2">{faq.q}</p>

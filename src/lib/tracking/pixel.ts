@@ -1,7 +1,7 @@
 /**
  * The code a store pastes into Shopify under Settings → Customer events. It runs
  * at checkout, where the storefront script can't, and says which session started
- * a checkout or placed an order. It sends no amounts and no customer details.
+ * a checkout or placed an order, and for how much. It sends no customer details.
  *
  * It reads the session that snippets/cro-snippet.ts stored, which only exists
  * if the visitor allowed analytics.
@@ -40,9 +40,16 @@ analytics.subscribe('checkout_started', (event) => {
 });
 
 analytics.subscribe('checkout_completed', (event) => {
-  const order = event.data.checkout.order;
+  const { order, totalPrice, currencyCode, transactions } = event.data.checkout;
   const orderId = String((order && order.id) || '').split('/').pop();
-  if (orderId) send('PURCHASE', 'purchase', { orderId });
+  if (!orderId) return;
+  const sale = { orderId };
+  if (totalPrice) {
+    sale.total = Number(totalPrice.amount);
+    sale.currency = totalPrice.currencyCode || currencyCode;
+    sale.test = (transactions || []).some((t) => t.gateway === 'bogus');
+  }
+  send('PURCHASE', 'purchase', sale);
 });
 `;
 }

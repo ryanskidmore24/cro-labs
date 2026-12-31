@@ -268,8 +268,8 @@ export default function TestDetailClient({ test, results, daily, rules, progress
                 <h3 className="font-semibold text-gray-900">Variant Comparison</h3>
                 <p className="mt-1 text-xs text-gray-500">
                   {results.conversionMetric === "purchase"
-                    ? "Each visitor counts once. Results compare visitors who bought, using your Shopify orders."
-                    : "Each visitor counts once. Results compare adds to cart. Connect Shopify to compare purchases instead."}
+                    ? "Each visitor counts once. Results compare visitors who bought, using the sales recorded on your store."
+                    : "Each visitor counts once. Results compare adds to cart. Once the checkout pixel records a sale, they compare purchases instead."}
                 </p>
               </div>
               <div className="overflow-x-auto"><table className="w-full">

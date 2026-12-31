@@ -20,6 +20,7 @@ import { Prisma } from '@prisma/client';
 import { bestReading, fromSaved, type Reading, type SavedResult } from './reading';
 import { progress, rulesFor, type ResultRules } from './rules';
 import { prisma } from '@/lib/prisma';
+import { hasOrders } from '@/lib/tracking/orders';
 import { checkSplit } from './srm';
 import {
   calculateBayesianProbability,
@@ -56,7 +57,7 @@ const NO_TOTALS: VariantTotals = { visitors: 0, addedToCart: 0, purchasers: 0, o
 /**
  * One row per visitor who was shown a variant, with when they first saw it, when
  * they first added to cart after that, and what they bought while the test ran.
- * Purchases come from Shopify's orders, matched through the visitor ID in the cart.
+ * Purchases are the store's orders, matched through the visitor ID.
  */
 const visitorOutcomes = (testId: string) => Prisma.sql`
   WITH test AS (
@@ -119,11 +120,7 @@ export interface FinalResults {
 
 /** Purchases are the better measure, but only once the store's orders reach us. */
 export async function conversionMetricFor(organizationId: string): Promise<ConversionMetric> {
-  const [connected, order] = await Promise.all([
-    prisma.integration.count({ where: { organizationId, type: 'SHOPIFY', enabled: true } }),
-    prisma.order.findFirst({ where: { organizationId }, select: { id: true } }),
-  ]);
-  return connected > 0 || order ? 'purchase' : 'add_to_cart';
+  return (await hasOrders(organizationId)) ? 'purchase' : 'add_to_cart';
 }
 
 /** Average order value, or undefined when nobody has bought. */

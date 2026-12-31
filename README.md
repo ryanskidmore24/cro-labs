@@ -95,7 +95,18 @@ On Vercel this is automatic. `scripts/prepare-deploy.mjs` runs before every buil
 and applies new migrations. If something is wrong the build stops, and the version that is live stays live. Previews never
 touch a database. `vercel.json` sets this build command, and it outranks the one in the project's dashboard.
 
-## Connecting Shopify
+## Sales without a Shopify app
+
+A store needs two pieces of code: the snippet in `theme.liquid`, and the checkout pixel from Settings → Tracking, pasted
+into Shopify's Customer events. The pixel reports each sale with its amount. Shoppers who decline analytics, refunds,
+cancellations and post-purchase upsells are not included, and amounts come from the browser, so treat them as a measure
+for comparing versions and not as accounting.
+
+## Connecting Shopify (optional, hidden)
+
+The app no longer offers this to customers. While a store is connected, Shopify's orders are used and the pixel's amounts
+are ignored. A store can still be connected at `<app address>/api/auth/shopify?shop=<store>.myshopify.com`.
+
 
 One Shopify app serves every store. Create it once in the [Dev Dashboard](https://dev.shopify.com/dashboard):
 

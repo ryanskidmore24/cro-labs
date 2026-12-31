@@ -155,7 +155,7 @@ describe('S7: events from storefronts', () => {
     expect(await count(await send('pk_wrong', test.id, variant, visitor)), 'wrong key').toBe(0);
     expect(await count(await send(mallory.publicKey, test.id, variant, visitor)), "another account's key").toBe(0);
     expect(await count(await send(alice.publicKey, test.id, test.variants[0].id, visitor)), 'wrong variant').toBe(0);
-    // Purchases come from Shopify's orders, never from the browser
+    // Purchases are the store's orders, never test events
     expect((await send(alice.publicKey, test.id, variant, visitor, { eventType: 'CONVERSION', revenue: 999 })).status).toBe(400);
     expect(await prisma.testEvent.count()).toBe(0);
   });

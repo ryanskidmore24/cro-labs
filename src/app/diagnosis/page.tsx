@@ -12,7 +12,7 @@ import { canEdit, getMember } from "@/lib/auth/member";
 import { MIN_EVENTS, MIN_SESSIONS } from "@/lib/diagnosis/compare";
 import { answer, isView, loadDiagnosis, rowsFor, VIEWS, type Answer, type Finding, type View } from "@/lib/diagnosis/diagnose";
 import { refreshDue, sourceStatus, type SourceStatus } from "@/lib/diagnosis/refresh";
-import { getOrderSource } from "@/lib/tracking/reconcile";
+import { hasOrders } from "@/lib/tracking/orders";
 
 export const maxDuration = 300;
 
@@ -26,7 +26,7 @@ export default async function DiagnosisPage({ searchParams }: { searchParams: Pr
   const days = daysOf(params.days);
 
   const [data, sources, orders] = await Promise.all([
-    loadDiagnosis(member.orgId, days), sourceStatus(member.orgId), getOrderSource(member.orgId),
+    loadDiagnosis(member.orgId, days), sourceStatus(member.orgId), hasOrders(member.orgId),
   ]);
   after(() => refreshDue(member.orgId));
 
@@ -50,7 +50,7 @@ export default async function DiagnosisPage({ searchParams }: { searchParams: Pr
       </div>
 
       {!orders && (
-        <Notice><Link href="/integrations" className="font-medium underline">Connect Shopify</Link> first. Without orders, every visitor looks like one who did not buy.</Notice>
+        <Notice><Link href="/settings/tracking" className="font-medium underline">Set up the checkout pixel</Link> first. Without orders, every visitor looks like one who did not buy.</Notice>
       )}
       <Sources ads={ads} problems={sources.filter((s) => s.error)} />
 

@@ -8,7 +8,7 @@ type NumberKey = Exclude<keyof ResultRules, "method">;
 
 const FIELDS: Array<{ key: NumberKey; label: string; help: string; min: number; max: number; step: number }> = [
   { key: "minVisitors", label: "Visitors per version", help: "Unique visitors every version needs", min: 1, max: 1_000_000, step: 1 },
-  { key: "minConversions", label: "Conversions per version", help: "Buyers, or adds to cart until Shopify is connected", min: 1, max: 100_000, step: 1 },
+  { key: "minConversions", label: "Conversions per version", help: "Buyers, or adds to cart until your store's sales are recorded", min: 1, max: 100_000, step: 1 },
   { key: "minDays", label: "Days running", help: "7 covers every day of the week once", min: 1, max: 90, step: 1 },
   { key: "confidence", label: "Confidence for a winner (%)", help: "", min: 80, max: 99.9, step: 0.1 },
   { key: "power", label: "Power (%)", help: "How often a real difference should be found", min: 50, max: 99, step: 1 },
