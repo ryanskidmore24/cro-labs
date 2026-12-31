@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { getSessionFromRequest, createSession, setSessionCookie } from '@/lib/auth/session';
+import { getSessionFromRequest, createSession, isCurrent, setSessionCookie } from '@/lib/auth/session';
 import { hashPassword } from '@/lib/auth/password';
 
 const Schema = z.object({
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
   if (existingUser) {
     // The link alone is not enough to sign in as someone who already has an account.
-    if (session?.userId !== existingUser.id) {
+    if (session?.userId !== existingUser.id || !isCurrent(session, existingUser)) {
       return NextResponse.json(
         { error: `Sign in as ${invite.email} to accept this invite.`, signInRequired: true },
         { status: 401 },
