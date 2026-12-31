@@ -1,5 +1,6 @@
 'use client';
 
+import type { DeviceTarget } from '@prisma/client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -22,13 +23,14 @@ const ITEM_TYPE = 'SECTION_BLOCK';
 interface CanvasEditorProps {
   targetUrl: string;
   device: DevicePreview;
+  testDevice: DeviceTarget;
   changes: BuilderChange[];
   onAddChange: (change: BuilderChange) => void;
 }
 
 type PageState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; html: string };
 
-export default function CanvasEditor({ targetUrl, device, changes, onAddChange }: CanvasEditorProps) {
+export default function CanvasEditor({ targetUrl, device, testDevice, changes, onAddChange }: CanvasEditorProps) {
   const [page, setPage] = useState<PageState>({ status: 'loading' });
   const [unlocks, setUnlocks] = useState(0);
   const [selection, setSelection] = useState<ElementSelection | null>(null);
@@ -93,7 +95,7 @@ export default function CanvasEditor({ targetUrl, device, changes, onAddChange }
 
         <div className="flex-1 overflow-y-auto">
           {tab === 'components' ? (
-            <ComponentLibrary onInsert={handleInsertComponent} />
+            <ComponentLibrary testDevice={testDevice} onInsert={handleInsertComponent} />
           ) : page.status === 'loading' ? (
             <p className="p-4 text-xs text-gray-500">Reading the page…</p>
           ) : page.status === 'error' ? (

@@ -105,7 +105,7 @@ describe('B2, B3: saving from the builder', () => {
     expect(res.status).toBe(200);
     expect(await prisma.variant.count({ where: { testId: test.id } })).toBe(2);
     const loaded = await (await variants.GET(request(`/api/variants?testId=${test.id}`, { as: alice }))).json();
-    expect(loaded).toMatchObject({ editable: true, variant: { id: test.variants[1].id, domChanges } });
+    expect(loaded).toMatchObject({ editable: true, deviceTarget: 'ALL', variant: { id: test.variants[1].id, domChanges } });
     expect((await variants.GET(request(`/api/variants?testId=${test.id}`, { as: mallory }))).status).toBe(404);
   });
 

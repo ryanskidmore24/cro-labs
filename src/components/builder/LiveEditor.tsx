@@ -1,5 +1,6 @@
 'use client';
 
+import type { DeviceTarget } from '@prisma/client';
 import { useState } from 'react';
 import { v4 as uuid } from 'uuid';
 import { MousePointerClick, Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
@@ -16,11 +17,12 @@ import PageFrame from './PageFrame';
 interface LiveEditorProps {
   targetUrl: string;
   device: DevicePreview;
+  testDevice: DeviceTarget;
   changes: BuilderChange[];
   onAddChange: (change: BuilderChange) => void;
 }
 
-export default function LiveEditor({ targetUrl, device, changes, onAddChange }: LiveEditorProps) {
+export default function LiveEditor({ targetUrl, device, testDevice, changes, onAddChange }: LiveEditorProps) {
   const [selection, setSelection] = useState<ElementSelection | null>(null);
   const [showComponents, setShowComponents] = useState(false);
 
@@ -51,7 +53,7 @@ export default function LiveEditor({ targetUrl, device, changes, onAddChange }: 
       {/* Component library sidebar (togglable) */}
       {showComponents && (
         <div className="w-72 border-r border-gray-200 bg-white overflow-hidden flex flex-col">
-          <ComponentLibrary onInsert={handleInsertComponent} />
+          <ComponentLibrary testDevice={testDevice} onInsert={handleInsertComponent} />
         </div>
       )}
 
