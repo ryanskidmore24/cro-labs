@@ -8,6 +8,8 @@ import { STATUS_BADGE } from "@/components/tests/status";
 import { useTestAction } from "@/components/tests/useTestAction";
 import { allowedActions, isEditable, type TestAction } from "@/lib/experiments/lifecycle";
 import type { BayesianResult, TestResultSummary, VariantResultSummary } from "@/lib/stats/types";
+import { verdictOf, type Progress, type ResultRules } from "@/lib/stats/rules";
+import RulesForm from "@/components/tests/RulesForm";
 import BayesianGauge from "@/components/dashboard/BayesianGauge";
 import {
   Play,
@@ -62,6 +64,8 @@ interface TestDetailClientProps {
   /** Null until the test has been launched. */
   results: TestResultSummary | null;
   daily: Array<{ day: string; variantId: string; visitors: number }>;
+  rules: { current: ResultRules; own: boolean; workspace: ResultRules };
+  progress: Progress;
   canEdit: boolean;
 }
 
@@ -77,7 +81,7 @@ const LINE_COLORS = ["#3b82f6", "#8b5cf6", "#f59e0b"];
 
 const signed = (percent: number) => `${percent >= 0 ? "+" : ""}${percent.toFixed(2)}%`;
 
-export default function TestDetailClient({ test, results, daily, canEdit }: TestDetailClientProps) {
+export default function TestDetailClient({ test, results, daily, rules, progress, canEdit }: TestDetailClientProps) {
   const [activeTab, setActiveTab] = useState<"results" | "variants" | "settings" | "history">("results");
   const { run, busy, error } = useTestAction(test.id);
 
@@ -194,8 +198,22 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
             </div>
           )}
 
+          {results && !progress.ready && (
+            <TooEarly
+              rules={rules.current}
+              progress={progress}
+              converts={results.conversionMetric === "purchase" ? "Buyers" : "Visitors who added to cart"}
+              ended={test.endedAt !== null}
+              onChangeRules={canEdit ? () => setActiveTab("settings") : undefined}
+            />
+          )}
+
+          {results && progress.ready && results.split.status !== "mismatch" && (
+            <VerdictLine probability={best?.bayesian.probabilityOfBeatingControl} name={best?.variantName} confidence={rules.current.confidence} ended={test.endedAt !== null} />
+          )}
+
           {/* Summary Cards */}
-          {best && (
+          {best && progress.ready && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white rounded-lg border border-gray-200 p-5 flex items-center gap-4">
                 <BayesianGauge probability={best.bayesian.probabilityOfBeatingControl} size={80} />
@@ -253,8 +271,8 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
                     <th className="text-right py-3 px-4">Orders</th>
                     <th className="text-right py-3 px-4">AOV</th>
                     <th className="text-right py-3 px-4">Revenue / visitor</th>
-                    <th className="text-right py-3 px-4">Lift</th>
-                    <th className="text-right py-3 px-4">Probability</th>
+                    {progress.ready && <th className="text-right py-3 px-4">Lift</th>}
+                    {progress.ready && <th className="text-right py-3 px-4">Probability</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -273,16 +291,16 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
                       <td className="py-3 px-4 text-right text-sm">{v.orders.toLocaleString("en-US")}</td>
                       <td className="py-3 px-4 text-right text-sm">{v.orders > 0 ? v.aov.toFixed(2) : "—"}</td>
                       <td className="py-3 px-4 text-right text-sm">{v.orders > 0 ? v.revenuePerVisitor.toFixed(2) : "—"}</td>
-                      <td className="py-3 px-4 text-right text-sm">
+                      {progress.ready && <td className="py-3 px-4 text-right text-sm">
                         {v.bayesian ? (
                           <span className={v.bayesian.expectedLift >= 0 ? "text-green-600" : "text-red-500"}>
                             {signed(v.bayesian.expectedLift * 100)}
                           </span>
                         ) : "—"}
-                      </td>
-                      <td className="py-3 px-4 text-right text-sm">
+                      </td>}
+                      {progress.ready && <td className="py-3 px-4 text-right text-sm">
                         {v.bayesian ? `${(v.bayesian.probabilityOfBeatingControl * 100).toFixed(1)}%` : "—"}
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>
@@ -391,7 +409,8 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
 
       {/* Settings Tab */}
       {activeTab === "settings" && (
-        <div className="bg-white rounded-lg border border-gray-200 p-6 max-w-2xl">
+        <div className="max-w-2xl space-y-6">
+        <div className="bg-white rounded-lg border border-gray-200 p-6">
           <h3 className="font-semibold text-gray-900 mb-4">Test Configuration</h3>
           <div className="space-y-4 text-sm">
             <div>
@@ -417,6 +436,8 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
               </div>
             </div>
           </div>
+        </div>
+        <RulesForm testId={test.id} rules={rules.current} own={rules.own} workspace={rules.workspace} canEdit={canEdit} />
         </div>
       )}
 
@@ -451,4 +472,49 @@ export default function TestDetailClient({ test, results, daily, canEdit }: Test
       )}
     </div>
   );
+}
+
+function TooEarly({ rules, progress, converts, ended, onChangeRules }: { rules: ResultRules; progress: Progress; converts: string; ended: boolean; onChangeRules?: () => void }) {
+  const rows = [
+    { label: "Visitors per version", have: progress.visitors, need: rules.minVisitors },
+    { label: `${converts} per version`, have: progress.conversions, need: rules.minConversions },
+    { label: "Full days running", have: progress.days, need: rules.minDays },
+  ];
+  return (
+    <section className="rounded-lg border border-gray-200 bg-white p-5">
+      <h3 className="font-semibold text-gray-900">{ended ? "Ended without enough data" : "Too early to tell"}</h3>
+      <p className="mt-1 text-sm text-gray-600">
+        {ended ? "Lift and probability are hidden, because this test ended before it reached its minimums." : "Lift and probability appear once this test reaches all of its minimums."}
+      </p>
+      <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+        {rows.map(({ label, have, need }) => (
+          <div key={label}>
+            <dt className="text-xs text-gray-500">{label}</dt>
+            <dd className="mt-1 text-sm font-medium tabular-nums text-gray-900">
+              {have.toLocaleString("en-US")}{have >= need ? ` (needed ${need.toLocaleString("en-US")})` : ` of ${need.toLocaleString("en-US")}`}
+              {have >= need && <CheckCircle2 size={14} aria-label="reached" className="ml-1.5 inline text-green-600" />}
+            </dd>
+            <dd aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100">
+              <div className={`h-full ${have >= need ? "bg-green-600" : "bg-blue-600"}`} style={{ width: `${Math.min(100, (have / need) * 100)}%` }} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 text-xs text-gray-500">
+        The version with the fewest counts.{" "}
+        {onChangeRules && <button onClick={onChangeRules} className="text-blue-600 hover:underline">Change the minimums</button>}
+      </p>
+    </section>
+  );
+}
+
+function VerdictLine({ probability, name, confidence, ended }: { probability?: number; name?: string; confidence: number; ended: boolean }) {
+  const verdict = verdictOf(probability, confidence);
+  const text = {
+    won: `${name} ${ended ? "beat" : "beats"} the original at ${confidence}% confidence.`,
+    lost: `The original ${ended ? "beat" : "beats"} ${name} at ${confidence}% confidence.`,
+    "no clear difference": `No clear difference at ${confidence}% confidence${ended ? "" : " so far"}.`,
+  }[verdict];
+  const color = { won: "border-green-200 bg-green-50 text-green-800", lost: "border-red-200 bg-red-50 text-red-800", "no clear difference": "border-gray-200 bg-white text-gray-900" }[verdict];
+  return <p className={`rounded-lg border p-4 text-sm font-medium ${color}`}>{text}</p>;
 }

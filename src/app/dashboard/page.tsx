@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getMember } from "@/lib/auth/member";
-import { BEST_VARIANT_RESULT, refreshRunningResults } from "@/lib/stats";
+import { bestResult, refreshRunningResults } from "@/lib/stats";
 import { redirect } from "next/navigation";
 import StatsCard from "@/components/dashboard/StatsCard";
 import TestRow from "@/components/dashboard/TestRow";
@@ -31,8 +31,9 @@ export default async function DashboardPage() {
       prisma.test.findMany({
         where: { organizationId: orgId, status: "RUNNING" },
         include: {
-          results: BEST_VARIANT_RESULT,
+          results: true,
           owner: { select: { name: true } },
+          organization: { select: { resultRules: true } },
         },
         orderBy: { startedAt: "desc" },
         take: 10,
@@ -134,7 +135,7 @@ export default async function DashboardPage() {
               </thead>
               <tbody>
                 {activeTests.map((test) => {
-                  const latestResult = test.results[0];
+                  const latestResult = bestResult(test, test.organization.resultRules);
                   return (
                     <TestRow
                       key={test.id}

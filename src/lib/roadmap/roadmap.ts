@@ -1,6 +1,8 @@
 import type { EffortEstimate, RoadmapIdea } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { loadDiagnosis, type Diagnosis } from '@/lib/diagnosis/diagnose';
+import { bestOf } from '@/lib/stats';
+import { progress, rulesFor, verdictOf, type Verdict } from '@/lib/stats/rules';
 import { priority, shareWonBack, timing, type Timing } from './estimate';
 import { findOpportunities, type Opportunity } from './opportunities';
 
@@ -17,23 +19,23 @@ export interface PastTest {
   low: number | null;
   high: number | null;
   probability: number | null;
-  outcome: 'won' | 'lost' | 'no clear difference';
+  /** Too little data by the test's own rules: then its lift only counts, lightly, for estimates. */
+  outcome: Verdict | 'not enough data';
   gapLift: number | null;
 }
-
-const outcomeOf = (probability: number | null): PastTest['outcome'] =>
-  probability !== null && probability >= 0.95 ? 'won' : probability !== null && probability <= 0.05 ? 'lost' : 'no clear difference';
 
 /** Every test that ran to its end, with its saved result. New ideas and estimates build on these. */
 export async function pastTests(organizationId: string): Promise<PastTest[]> {
   const tests = await prisma.test.findMany({
     where: { organizationId, endedAt: { not: null }, startedAt: { not: null } },
-    include: { idea: { select: { gapLift: true } }, results: true },
+    include: { idea: { select: { gapLift: true } }, results: true, organization: { select: { resultRules: true } } },
     orderBy: { endedAt: 'desc' },
     take: 100,
   });
   return tests.map((t) => {
-    const best = t.results.filter((r) => r.bayesianProbability !== null).sort((a, b) => b.bayesianProbability! - a.bayesianProbability!)[0];
+    const best = bestOf(t.results);
+    const rules = rulesFor(t.resultRules, t.organization.resultRules);
+    const { ready } = progress(rules, t, t.results);
     let path: string | null = null;
     try { path = t.targetUrl && new URL(t.targetUrl).pathname; } catch { /* an old test without a full address */ }
     const share = (value: number | null | undefined) => (value == null ? null : value / 100);
@@ -42,7 +44,7 @@ export async function pastTests(organizationId: string): Promise<PastTest[]> {
       visitors: t.results.reduce((n, r) => n + r.impressions, 0),
       conversions: t.results.reduce((n, r) => n + r.conversions, 0),
       lift: share(best?.liftPercent), low: share(best?.credibleIntervalLow), high: share(best?.credibleIntervalHigh),
-      probability: best?.bayesianProbability ?? null, outcome: outcomeOf(best?.bayesianProbability ?? null), gapLift: t.idea?.gapLift ?? null,
+      probability: best?.bayesianProbability ?? null, outcome: ready ? verdictOf(best?.bayesianProbability, rules.confidence) : 'not enough data', gapLift: t.idea?.gapLift ?? null,
     };
   });
 }

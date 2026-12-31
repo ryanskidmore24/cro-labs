@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { canEdit, getMember } from "@/lib/auth/member";
 import type { DomChange } from "@/lib/experiments/dom-changes";
 import { computeTestResults, dailyConverters, saveTestResults, type FinalResults } from "@/lib/stats";
+import { progress, rulesFor } from "@/lib/stats/rules";
 import TestDetailClient from "./TestDetailClient";
 
 interface Props {
@@ -22,6 +23,7 @@ export default async function TestDetailPage({ params }: Props) {
     include: {
       variants: { orderBy: [{ isControl: "desc" }, { createdAt: "asc" }, { id: "asc" }] },
       owner: { select: { name: true } },
+      organization: { select: { resultRules: true } },
     },
   });
   if (!test) return notFound();
@@ -30,8 +32,12 @@ export default async function TestDetailPage({ params }: Props) {
   const kept = live ? null : (test.finalResults as unknown as FinalResults | null);
   const results = !test.startedAt ? null : kept ? kept.summary : live ? await saveTestResults(test.id) : await computeTestResults(test.id);
 
+  const rules = rulesFor(test.resultRules, test.organization.resultRules);
+
   return (
     <TestDetailClient
+      rules={{ current: rules, own: test.resultRules !== null, workspace: rulesFor(null, test.organization.resultRules) }}
+      progress={progress(rules, test, results?.variants ?? [])}
       test={{
         id: test.id,
         name: test.name,

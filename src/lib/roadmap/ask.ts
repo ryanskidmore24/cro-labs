@@ -47,7 +47,7 @@ async function storeData(organizationId: string) {
     groups,
     adsThatLoseVisitors: answer(d).findings.map((f) => ({ name: f.name, leave: f.funnel.leak!.key, lostOrders: Math.round(f.funnel.leak!.lostOrders) })),
     roadmap: roadmap.rows.slice(0, 15).map((r) => ({ page: r.opportunity.path, step: r.opportunity.step, revenuePerMonth: Math.round(r.opportunity.revenuePerMonth), idea: r.idea?.title, weeks: r.timing.weeks })),
-    finishedTests: roadmap.past.slice(0, 20).map((t) => ({ name: t.name, page: t.path, result: t.outcome, lift: t.lift, visitors: t.visitors })),
+    finishedTests: roadmap.past.slice(0, 20).map((t) => ({ name: t.name, page: t.path, result: t.outcome, lift: t.outcome === 'not enough data' ? null : t.lift, visitors: t.visitors })),
     googleSearches: searches.map((s) => ({ ...s, query: withoutContacts(s.query) })),
   };
 }

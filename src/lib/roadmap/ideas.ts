@@ -92,7 +92,7 @@ export async function writeIdeas(organizationId: string, key: string, days: numb
     pageOpening: page ?? 'The page could not be read.',
     sectionsOnThisPage: own,
     sectionsElsewhereInTheStore: elsewhere,
-    finishedTests: past.slice(0, 20).map((t) => ({ name: t.name, page: t.path, idea: t.hypothesis, result: t.outcome, lift: t.lift, visitors: t.visitors })),
+    finishedTests: past.slice(0, 20).map((t) => ({ name: t.name, page: t.path, idea: t.hypothesis, result: t.outcome, lift: t.outcome === 'not enough data' ? null : t.lift, visitors: t.visitors })),
     earlierIdeas: earlier.map((i) => `${i.title} (${i.status.toLowerCase()})`),
   };
   const { ideas } = await askClaude(SYSTEM, `<evidence>${JSON.stringify(facts)}</evidence>`, Ideas);

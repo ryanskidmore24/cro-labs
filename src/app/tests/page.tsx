@@ -1,7 +1,7 @@
 import { TestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getMember } from "@/lib/auth/member";
-import { BEST_VARIANT_RESULT, refreshRunningResults } from "@/lib/stats";
+import { bestResult, refreshRunningResults } from "@/lib/stats";
 import { redirect } from "next/navigation";
 import TestRow from "@/components/dashboard/TestRow";
 import { daysRunning } from "@/components/tests/status";
@@ -27,8 +27,9 @@ export default async function TestsPage({ searchParams }: Props) {
       ...(statusFilter ? { status: statusFilter } : {}),
     },
     include: {
-      results: BEST_VARIANT_RESULT,
+      results: true,
       owner: { select: { name: true } },
+      organization: { select: { resultRules: true } },
     },
     orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
   });
@@ -90,7 +91,7 @@ export default async function TestsPage({ searchParams }: Props) {
             </thead>
             <tbody>
               {tests.map((test) => {
-                const r = test.results[0];
+                const r = bestResult(test, test.organization.resultRules);
                 return (
                   <TestRow
                     key={test.id}

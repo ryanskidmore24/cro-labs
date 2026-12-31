@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import { ChevronRight, Code2, CreditCard, Plug, Radar, Users } from "lucide-react";
 import DeleteAccount from "@/components/settings/DeleteAccount";
 import WorkspaceNameForm from "@/components/settings/WorkspaceNameForm";
+import RulesForm from "@/components/tests/RulesForm";
 import { getMember } from "@/lib/auth/member";
 import { prisma } from "@/lib/prisma";
+import { rulesFor } from "@/lib/stats/rules";
 
 const LINKS = [
   { href: "/settings/snippet", icon: Code2, title: "Snippet", text: "Your key and how to install it on your store" },
@@ -17,12 +19,16 @@ const LINKS = [
 export default async function SettingsPage() {
   const member = await getMember();
   if (!member) redirect("/login");
-  const org = await prisma.organization.findUniqueOrThrow({ where: { id: member.orgId }, select: { name: true } });
+  const org = await prisma.organization.findUniqueOrThrow({ where: { id: member.orgId }, select: { name: true, resultRules: true } });
+  const manages = member.orgRole === "OWNER" || member.orgRole === "ADMIN";
 
   return (
     <div className="max-w-3xl">
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Settings</h1>
-      <WorkspaceNameForm name={org.name} canEdit={member.orgRole === "OWNER" || member.orgRole === "ADMIN"} />
+      <WorkspaceNameForm name={org.name} canEdit={manages} />
+      <div className="mt-6">
+        <RulesForm rules={rulesFor(null, org.resultRules)} canEdit={manages} />
+      </div>
       <ul className="mt-6 divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
         {LINKS.map(({ href, icon: Icon, title, text }) => (
           <li key={href}>

@@ -216,8 +216,8 @@ function Past({ tests }: { tests: PastTest[] }) {
                   <td className="py-2 pr-4"><Link href={`/tests/${t.id}`} className="text-blue-600 hover:underline">{t.name}</Link></td>
                   <td className="py-2 pr-4 text-gray-600">{t.path ?? "—"}</td>
                   <td className="py-2 pr-4 first-letter:uppercase">{t.outcome}</td>
-                  <td className="py-2 pr-4 text-right">{t.lift === null ? "—" : lift(t.lift)}</td>
-                  <td className="py-2 pr-4 text-right">{t.low === null || t.high === null ? "—" : `${lift(t.low)} and ${lift(t.high)}`}</td>
+                  <td className="py-2 pr-4 text-right">{t.lift === null || t.outcome === "not enough data" ? "—" : lift(t.lift)}</td>
+                  <td className="py-2 pr-4 text-right">{t.low === null || t.high === null || t.outcome === "not enough data" ? "—" : `${lift(t.low)} and ${lift(t.high)}`}</td>
                   <td className="py-2 text-right">{count(t.visitors)}</td>
                 </tr>
               ))}

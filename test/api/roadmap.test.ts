@@ -175,13 +175,18 @@ describe('ideas', () => {
 describe('finished tests', () => {
   it('change the estimates for the ideas that follow', async () => {
     const test = await createTest(alice, { status: 'COMPLETED', startedAt: new Date(Date.now() - 1e9), endedAt: new Date() });
-    await prisma.testResult.create({ data: { testId: test.id, variantId: test.variants[1].id, impressions: 5000, conversions: 400, bayesianProbability: 0.99, liftPercent: 20, credibleIntervalLow: 8, credibleIntervalHigh: 33 } });
+    await prisma.testResult.create({ data: { testId: test.id, variantId: test.variants[0].id, impressions: 10_000, conversions: 330 } });
+    await prisma.testResult.create({ data: { testId: test.id, variantId: test.variants[1].id, impressions: 10_000, conversions: 400, bayesianProbability: 0.99, liftPercent: 20, credibleIntervalLow: 8, credibleIntervalHigh: 33 } });
     await prisma.roadmapIdea.create({ data: { organizationId: alice.orgId, opportunity: 'added:/products/a', title: 'T', change: 'C', why: 'W', effort: 'LOW', sections: [], status: 'TESTING', testId: test.id, gapLift: 0.2 } });
     const { past, learned } = await loadRoadmap(alice.orgId, 30);
     expect(past).toMatchObject([{ outcome: 'won', lift: 0.2, path: '/products/a' }]);
     expect(learned.tests).toBe(1);
     expect(learned.share).toBeGreaterThan(0.33);
     expect((await loadRoadmap(mallory.orgId, 30)).past).toEqual([]);
+
+    // Stricter rules for this one test: no winner any more
+    await prisma.test.update({ where: { id: test.id }, data: { resultRules: { minVisitors: 20_000, minConversions: 100, minDays: 7, confidence: 95 } } });
+    expect((await loadRoadmap(alice.orgId, 30)).past).toMatchObject([{ outcome: 'not enough data' }]);
   });
 });
 
