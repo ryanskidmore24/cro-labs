@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getMember } from "@/lib/auth/member";
 import { bestResult, refreshRunningResults } from "@/lib/stats";
+import { SAVED_RESULTS } from "@/lib/stats/reading";
 import { redirect } from "next/navigation";
 import StatsCard from "@/components/dashboard/StatsCard";
 import TestRow from "@/components/dashboard/TestRow";
@@ -31,7 +32,7 @@ export default async function DashboardPage() {
       prisma.test.findMany({
         where: { organizationId: orgId, status: "RUNNING" },
         include: {
-          results: true,
+          results: SAVED_RESULTS,
           owner: { select: { name: true } },
           organization: { select: { resultRules: true } },
         },
@@ -127,7 +128,7 @@ export default async function DashboardPage() {
                   <th className="text-left py-2 px-4">Test</th>
                   <th className="text-left py-2 px-4">Status</th>
                   <th className="text-left py-2 px-4">KPI</th>
-                  <th className="text-left py-2 px-4">Prob.</th>
+                  <th className="text-left py-2 px-4">Certainty</th>
                   <th className="text-left py-2 px-4">Lift</th>
                   <th className="text-left py-2 px-4">Days</th>
                   <th className="py-2 px-4"></th>
@@ -143,8 +144,7 @@ export default async function DashboardPage() {
                       name={test.name}
                       status={test.status}
                       primaryKpi={test.primaryKpi}
-                      probability={latestResult?.bayesianProbability ?? undefined}
-                      revenueLift={latestResult?.liftPercent ?? undefined}
+                      reading={latestResult}
                       days={daysRunning(test)}
                       targetUrl={test.targetUrl ?? undefined}
                     />

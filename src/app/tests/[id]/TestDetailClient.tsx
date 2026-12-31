@@ -7,8 +7,9 @@ import { Badge } from "@/components/ui";
 import { STATUS_BADGE } from "@/components/tests/status";
 import { useTestAction } from "@/components/tests/useTestAction";
 import { allowedActions, isEditable, type TestAction } from "@/lib/experiments/lifecycle";
-import type { BayesianResult, TestResultSummary, VariantResultSummary } from "@/lib/stats/types";
-import { verdictOf, type Progress, type ResultRules } from "@/lib/stats/rules";
+import type { TestResultSummary } from "@/lib/stats/types";
+import { bestReading, detectable, fromSummary, readings, type Reading } from "@/lib/stats/reading";
+import { percent, type Progress, type ResultRules, type Verdict } from "@/lib/stats/rules";
 import RulesForm from "@/components/tests/RulesForm";
 import BayesianGauge from "@/components/dashboard/BayesianGauge";
 import {
@@ -86,13 +87,12 @@ export default function TestDetailClient({ test, results, daily, rules, progress
   const { run, busy, error } = useTestAction(test.id);
 
   const variantResults = results?.variants ?? [];
-  const best = variantResults.reduce<(VariantResultSummary & { bayesian: BayesianResult }) | null>(
-    (top, { bayesian, ...rest }) =>
-      bayesian && bayesian.probabilityOfBeatingControl > (top?.bayesian.probabilityOfBeatingControl ?? -1)
-        ? { ...rest, bayesian }
-        : top,
-    null,
-  );
+  const versions = variantResults.map(fromSummary);
+  const read = new Map(readings(rules.current, versions).map((r) => [r.id, r]));
+  const best = bestReading(rules.current, versions);
+  const bestName = variantResults.find((v) => v.variantId === best?.id)?.variantName;
+  const bayesian = rules.current.method === "bayesian";
+  const smallest = bayesian ? null : detectable(rules.current, versions);
   const totalVisitors = variantResults.reduce((sum, v) => sum + v.impressions, 0);
   const totalConverters = variantResults.reduce((sum, v) => sum + v.conversions, 0);
 
@@ -209,36 +209,48 @@ export default function TestDetailClient({ test, results, daily, rules, progress
           )}
 
           {results && progress.ready && results.split.status !== "mismatch" && (
-            <VerdictLine probability={best?.bayesian.probabilityOfBeatingControl} name={best?.variantName} confidence={rules.current.confidence} ended={test.endedAt !== null} />
+            <div>
+              <VerdictLine verdict={best?.verdict ?? "no clear difference"} name={bestName} confidence={rules.current.confidence} ended={test.endedAt !== null} />
+              {!bayesian && (
+                <p className="mt-2 text-xs text-gray-500">
+                  {smallest === null
+                    ? "This test has too few visitors to detect any improvement reliably."
+                    : `With this many visitors, a real improvement of ${signed(smallest * 100)} or more is found ${rules.current.power}% of the time. A smaller one can easily be missed.`}
+                  {test.endedAt === null && " Stop when you planned to, not at the first winner: checking often and stopping early makes false winners more likely."}
+                </p>
+              )}
+            </div>
           )}
 
           {/* Summary Cards */}
           {best && progress.ready && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white rounded-lg border border-gray-200 p-5 flex items-center gap-4">
-                <BayesianGauge probability={best.bayesian.probabilityOfBeatingControl} size={80} />
+                {bayesian && <BayesianGauge probability={best.certainty} size={80} />}
                 <div>
-                  <div className="text-sm text-gray-500">Chance of beating control</div>
-                  <div className="text-lg font-bold text-gray-900">
-                    {(best.bayesian.probabilityOfBeatingControl * 100).toFixed(1)}%
+                  <div className="text-sm text-gray-500">{bayesian ? "Chance of beating control" : "Confidence of a difference"}</div>
+                  <div className={bayesian ? "text-lg font-bold text-gray-900" : "text-2xl font-bold text-gray-900"}>{percent(best.certainty)}</div>
+                  <div className="text-xs text-gray-400">
+                    {bestName}{!bayesian && `, p-value ${1 - best.certainty < 0.001 ? "below 0.001" : (1 - best.certainty).toFixed(3)}`}
                   </div>
-                  <div className="text-xs text-gray-400">{best.variantName}</div>
                 </div>
               </div>
               <div className="bg-white rounded-lg border border-gray-200 p-5">
                 <div className="text-sm text-gray-500 mb-1">Conversion Lift</div>
                 <div className="flex items-center gap-2">
-                  {best.bayesian.expectedLift >= 0 ? (
+                  {best.lift >= 0 ? (
                     <TrendingUp size={20} className="text-green-500" />
                   ) : (
                     <TrendingDown size={20} className="text-red-500" />
                   )}
-                  <span className={`text-2xl font-bold ${best.bayesian.expectedLift >= 0 ? "text-green-600" : "text-red-600"}`}>
-                    {signed(best.bayesian.expectedLift * 100)}
+                  <span className={`text-2xl font-bold ${best.lift >= 0 ? "text-green-600" : "text-red-600"}`}>
+                    {signed(best.lift * 100)}
                   </span>
                 </div>
                 <div className="text-xs text-gray-400 mt-1">
-                  95% interval: {signed(best.bayesian.liftCI[0] * 100)} to {signed(best.bayesian.liftCI[1] * 100)}
+                  {best.low === null || best.high === null
+                    ? "Too few conversions for an interval"
+                    : `${bayesian ? 95 : rules.current.confidence}% interval: ${signed(best.low * 100)} to ${signed(best.high * 100)}`}
                 </div>
               </div>
               <div className="bg-white rounded-lg border border-gray-200 p-5">
@@ -256,8 +268,8 @@ export default function TestDetailClient({ test, results, daily, rules, progress
                 <h3 className="font-semibold text-gray-900">Variant Comparison</h3>
                 <p className="mt-1 text-xs text-gray-500">
                   {results.conversionMetric === "purchase"
-                    ? "Each visitor counts once. Lift and probability compare visitors who bought, using your Shopify orders."
-                    : "Each visitor counts once. Lift and probability compare adds to cart. Connect Shopify to compare purchases instead."}
+                    ? "Each visitor counts once. Results compare visitors who bought, using your Shopify orders."
+                    : "Each visitor counts once. Results compare adds to cart. Connect Shopify to compare purchases instead."}
                 </p>
               </div>
               <div className="overflow-x-auto"><table className="w-full">
@@ -272,7 +284,7 @@ export default function TestDetailClient({ test, results, daily, rules, progress
                     <th className="text-right py-3 px-4">AOV</th>
                     <th className="text-right py-3 px-4">Revenue / visitor</th>
                     {progress.ready && <th className="text-right py-3 px-4">Lift</th>}
-                    {progress.ready && <th className="text-right py-3 px-4">Probability</th>}
+                    {progress.ready && <th className="text-right py-3 px-4">{bayesian ? "Probability" : "Confidence"}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -291,16 +303,7 @@ export default function TestDetailClient({ test, results, daily, rules, progress
                       <td className="py-3 px-4 text-right text-sm">{v.orders.toLocaleString("en-US")}</td>
                       <td className="py-3 px-4 text-right text-sm">{v.orders > 0 ? v.aov.toFixed(2) : "—"}</td>
                       <td className="py-3 px-4 text-right text-sm">{v.orders > 0 ? v.revenuePerVisitor.toFixed(2) : "—"}</td>
-                      {progress.ready && <td className="py-3 px-4 text-right text-sm">
-                        {v.bayesian ? (
-                          <span className={v.bayesian.expectedLift >= 0 ? "text-green-600" : "text-red-500"}>
-                            {signed(v.bayesian.expectedLift * 100)}
-                          </span>
-                        ) : "—"}
-                      </td>}
-                      {progress.ready && <td className="py-3 px-4 text-right text-sm">
-                        {v.bayesian ? `${(v.bayesian.probabilityOfBeatingControl * 100).toFixed(1)}%` : "—"}
-                      </td>}
+                      {progress.ready && <ReadingCells reading={read.get(v.variantId)} />}
                     </tr>
                   ))}
                 </tbody>
@@ -484,7 +487,7 @@ function TooEarly({ rules, progress, converts, ended, onChangeRules }: { rules: 
     <section className="rounded-lg border border-gray-200 bg-white p-5">
       <h3 className="font-semibold text-gray-900">{ended ? "Ended without enough data" : "Too early to tell"}</h3>
       <p className="mt-1 text-sm text-gray-600">
-        {ended ? "Lift and probability are hidden, because this test ended before it reached its minimums." : "Lift and probability appear once this test reaches all of its minimums."}
+        {ended ? "Its lift and certainty are hidden, because this test ended before it reached its minimums." : "Lift and certainty appear once this test reaches all of its minimums."}
       </p>
       <dl className="mt-4 grid gap-4 sm:grid-cols-3">
         {rows.map(({ label, have, need }) => (
@@ -508,8 +511,18 @@ function TooEarly({ rules, progress, converts, ended, onChangeRules }: { rules: 
   );
 }
 
-function VerdictLine({ probability, name, confidence, ended }: { probability?: number; name?: string; confidence: number; ended: boolean }) {
-  const verdict = verdictOf(probability, confidence);
+function ReadingCells({ reading }: { reading: Reading | undefined }) {
+  return (
+    <>
+      <td className="py-3 px-4 text-right text-sm">
+        {reading ? <span className={reading.lift >= 0 ? "text-green-600" : "text-red-500"}>{signed(reading.lift * 100)}</span> : "—"}
+      </td>
+      <td className="py-3 px-4 text-right text-sm">{reading ? percent(reading.certainty) : "—"}</td>
+    </>
+  );
+}
+
+function VerdictLine({ verdict, name, confidence, ended }: { verdict: Verdict; name?: string; confidence: number; ended: boolean }) {
   const text = {
     won: `${name} ${ended ? "beat" : "beats"} the original at ${confidence}% confidence.`,
     lost: `The original ${ended ? "beat" : "beats"} ${name} at ${confidence}% confidence.`,

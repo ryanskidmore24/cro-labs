@@ -2,6 +2,7 @@ import { TestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getMember } from "@/lib/auth/member";
 import { bestResult, refreshRunningResults } from "@/lib/stats";
+import { SAVED_RESULTS } from "@/lib/stats/reading";
 import { redirect } from "next/navigation";
 import TestRow from "@/components/dashboard/TestRow";
 import { daysRunning } from "@/components/tests/status";
@@ -27,7 +28,7 @@ export default async function TestsPage({ searchParams }: Props) {
       ...(statusFilter ? { status: statusFilter } : {}),
     },
     include: {
-      results: true,
+      results: SAVED_RESULTS,
       owner: { select: { name: true } },
       organization: { select: { resultRules: true } },
     },
@@ -83,7 +84,7 @@ export default async function TestsPage({ searchParams }: Props) {
                 <th className="text-left py-3 px-4">Test</th>
                 <th className="text-left py-3 px-4">Status</th>
                 <th className="text-left py-3 px-4">Primary KPI</th>
-                <th className="text-left py-3 px-4">Probability</th>
+                <th className="text-left py-3 px-4">Certainty</th>
                 <th className="text-left py-3 px-4">Lift</th>
                 <th className="text-left py-3 px-4">Duration</th>
                 <th className="py-3 px-4"></th>
@@ -99,8 +100,7 @@ export default async function TestsPage({ searchParams }: Props) {
                     name={test.name}
                     status={test.status}
                     primaryKpi={test.primaryKpi}
-                    probability={r?.bayesianProbability ?? undefined}
-                    revenueLift={r?.liftPercent ?? undefined}
+                    reading={r}
                     days={daysRunning(test)}
                     targetUrl={test.targetUrl ?? undefined}
                   />

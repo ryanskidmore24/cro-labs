@@ -216,7 +216,7 @@ describe('B6: results', () => {
 });
 
 describe('result rules', () => {
-  const RULES = { minVisitors: 2000, minConversions: 80, minDays: 14, confidence: 90 };
+  const RULES = { method: 'frequentist', power: 80, minVisitors: 2000, minConversions: 80, minDays: 14, confidence: 90 };
   const put = (as: Account, id: string, value: unknown) =>
     rules.PUT(request(`/api/tests/${id}/rules`, { as, method: 'PUT', json: { rules: value } }), { params: Promise.resolve({ id }) });
 

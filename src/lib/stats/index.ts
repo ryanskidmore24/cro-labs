@@ -17,7 +17,8 @@ export type {
 } from './types';
 
 import { Prisma } from '@prisma/client';
-import { progress, rulesFor } from './rules';
+import { bestReading, fromSaved, type Reading, type SavedResult } from './reading';
+import { progress, rulesFor, type ResultRules } from './rules';
 import { prisma } from '@/lib/prisma';
 import { checkSplit } from './srm';
 import {
@@ -246,20 +247,14 @@ export async function refreshRunningResults(organizationId: string): Promise<voi
   }
 }
 
-/** The best version's saved result, for lists. Null while the test has too little data to say. */
-export function bestResult<R extends { impressions: number; conversions: number; bayesianProbability: number | null }>(
-  test: { startedAt: Date | null; endedAt: Date | null; resultRules: unknown; results: R[] },
+/** The best version's reading, for lists. Null while the test has too little data to say. */
+export function bestResult(
+  test: { startedAt: Date | null; endedAt: Date | null; resultRules: unknown; results: SavedResult[] },
   workspaceRules: unknown,
-): R | null {
-  if (!progress(rulesFor(test.resultRules, workspaceRules), test, test.results).ready) return null;
-  return bestOf(test.results);
-}
-
-export function bestOf<R extends { bayesianProbability: number | null }>(results: R[]): R | null {
-  return results.reduce<R | null>(
-    (best, r) => (r.bayesianProbability !== null && r.bayesianProbability > (best?.bayesianProbability ?? -1) ? r : best),
-    null,
-  );
+): (Reading & { method: ResultRules['method'] }) | null {
+  const rules = rulesFor(test.resultRules, workspaceRules);
+  const best = progress(rules, test, test.results).ready ? bestReading(rules, test.results.map(fromSaved)) : null;
+  return best && { ...best, method: rules.method };
 }
 
 // ---------------------------------------------------------------------------
