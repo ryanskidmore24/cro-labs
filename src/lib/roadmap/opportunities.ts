@@ -58,14 +58,43 @@ export function kindOf(path: string): string {
   return parts.includes('products') ? 'products' : parts[0].toLowerCase();
 }
 
+function groupBy(cells: Cell[], keyOf: (c: Cell) => string): Map<string, Cell[]> {
+  const groups = new Map<string, Cell[]>();
+  for (const c of cells) {
+    const key = keyOf(c);
+    const list = groups.get(key);
+    if (list) list.push(c);
+    else groups.set(key, [c]);
+  }
+  return groups;
+}
+
+const COUNTS = ['sessions', 'viewed', 'added', 'checkout', 'ordered', 'scrolled', 'later', 'revenue'] as const;
+
 /** Visits to similar pages, counted as if they were one page. Null when there are too few pages to call it normal. */
-function similarPages(cells: Cell[], path: string): Cell[] | null {
-  const kind = kindOf(path);
-  const others = cells.filter((c) => c.path !== path && kindOf(c.path) === kind);
-  const visits = new Map<string, number>();
-  for (const c of others) visits.set(c.path, (visits.get(c.path) ?? 0) + c.sessions);
-  if ([...visits.values()].filter((n) => n >= MIN_SESSIONS).length < 2) return null;
-  return others.map((c) => ({ ...c, path }));
+function similarPages(byPath: Map<string, Cell[]>) {
+  // Added up once for each kind of page, then less the page itself. Going through all visits again for each page is slow.
+  const kinds = new Map<string, { big: Set<string>; totals: Map<string, Cell> }>();
+  const who = (c: Cell) => `${c.device}\n${c.channel}\n${c.isNew}`;
+  const add = (total: Cell, c: Cell, sign: 1 | -1) => { for (const field of COUNTS) total[field] += sign * c[field]; };
+  for (const [path, cells] of byPath) {
+    const kind = kindOf(path);
+    const k = kinds.get(kind) ?? { big: new Set(), totals: new Map() };
+    kinds.set(kind, k);
+    if (sum(cells, 'sessions') >= MIN_SESSIONS) k.big.add(path);
+    for (const c of cells) {
+      const total = k.totals.get(who(c));
+      if (total) add(total, c, 1);
+      else k.totals.set(who(c), { ...c });
+    }
+  }
+  return (path: string): Cell[] | null => {
+    const { big, totals } = kinds.get(kindOf(path))!;
+    if (big.size - (big.has(path) ? 1 : 0) < 2) return null;
+    const rest = new Map([...totals].map(([key, total]) => [key, { ...total, path }]));
+    for (const c of byPath.get(path) ?? []) add(rest.get(who(c))!, c, -1);
+    return [...rest.values()];
+  };
 }
 
 const DETAIL: Record<View, number> = { ads: 4, messages: 4, adGroups: 4, channels: 3, devices: 2, visitors: 2, landing: 1 };
@@ -85,12 +114,13 @@ export function candidates(d: Diagnosis): Candidate[] {
     }
   }
 
-  const byPath = new Map<string, Cell[]>();
-  for (const c of d.cells) byPath.set(c.path, [...(byPath.get(c.path) ?? []), c]);
+  const byPath = groupBy(d.cells, (c) => c.path);
+  const before = groupBy(d.before, (c) => c.path);
+  const similarTo = similarPages(byPath);
   for (const [path, cells] of byPath) {
     if (sum(cells, 'sessions') < MIN_SESSIONS) continue;
-    check({ path, view: 'landing', key: path, name: null, against: 'before', cells, others: d.before.filter((c) => c.path === path) });
-    const similar = similarPages(d.cells, path);
+    check({ path, view: 'landing', key: path, name: null, against: 'before', cells, others: before.get(path) ?? [] });
+    const similar = similarTo(path);
     if (!similar) continue;
     check({ path, view: 'landing', key: path, name: null, against: 'similar pages', cells, others: similar });
     // Splits only say who a drop is about. Looking for drops in every split of every page would find some by luck.
@@ -128,12 +158,16 @@ async function pageVisitors(d: Diagnosis, paths: string[]) {
   return prisma.$queryRaw<Array<{ path: string; device: string; visitors: number; buyers: number }>>`
     WITH seen AS (
       SELECT p.path, s.device, s.visitor_id, MIN(s.started_at) AS since
-      FROM sessions s
-      JOIN LATERAL (
-        SELECT DISTINCT t.path FROM tracked_events t
-        WHERE t.organization_id = ${org} AND t.session_id = s.id AND t.type = 'PAGE_VIEW' AND t.path = ANY(${paths})
-      ) p ON true
-      WHERE s.organization_id = ${org} AND s.started_at >= ${d.period.from} AND s.started_at < ${d.period.to}
+      FROM (
+        SELECT DISTINCT path, session_id FROM tracked_events
+        WHERE organization_id = ${org} AND type = 'PAGE_VIEW' AND path = ANY(${paths})
+      ) p
+      CROSS JOIN LATERAL (
+        -- LIMIT makes the database look up one visit by its ID. Left to choose, it can go through
+        -- the whole period for every page view when its own size estimates are out of date.
+        SELECT device, visitor_id, started_at FROM sessions WHERE organization_id = ${org} AND id = p.session_id LIMIT 1
+      ) s
+      WHERE s.started_at >= ${d.period.from} AND s.started_at < ${d.period.to}
       GROUP BY 1, 2, 3
     )
     SELECT path, device, COUNT(*)::int AS "visitors",
