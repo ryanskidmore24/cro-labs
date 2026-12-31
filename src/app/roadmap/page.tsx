@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import AiUpgrade from "@/components/shared/AiUpgrade";
 import PeriodNav from "@/components/diagnosis/PeriodNav";
 import ReasonLabel from "@/components/diagnosis/ReasonLabel";
 import { count, detailHref, leftAt, money, percent, rowName } from "@/components/diagnosis/text";
 import { AskBox, EffortPicker, IdeaActions, WriteIdeas } from "@/components/roadmap/actions";
 import { canEdit, getMember } from "@/lib/auth/member";
+import { hasAi } from "@/lib/billing/ai";
 import { MIN_SESSIONS } from "@/lib/diagnosis/compare";
 import { hasOrders } from "@/lib/tracking/orders";
 import { MAX_WEEKS } from "@/lib/roadmap/estimate";
@@ -21,7 +23,7 @@ export default async function RoadmapPage({ searchParams }: { searchParams: Prom
   if (!member) redirect("/login");
   const asked = Number((await searchParams).days);
   const days = PERIODS.includes(asked) ? asked : 30;
-  const [roadmap, orders] = await Promise.all([loadRoadmap(member.orgId, days), hasOrders(member.orgId)]);
+  const [roadmap, orders, ai] = await Promise.all([loadRoadmap(member.orgId, days), hasOrders(member.orgId), hasAi(member.orgId)]);
   const editor = canEdit(member);
 
   return (
@@ -39,7 +41,7 @@ export default async function RoadmapPage({ searchParams }: { searchParams: Prom
           <Link href="/settings/tracking" className="font-medium underline">Set up the checkout pixel</Link> first. Without orders there is no lost revenue to rank by.
         </p>
       )}
-      <AskBox />
+      {ai ? <AskBox /> : <AiUpgrade>On Pro and Team, AI writes test ideas for the pages below and answers questions about your store.</AiUpgrade>}
 
       <section className="rounded-lg border border-gray-200 bg-white">
         {roadmap.rows.length === 0 ? <Empty sessions={roadmap.sessions} days={days} /> : (
@@ -52,6 +54,7 @@ export default async function RoadmapPage({ searchParams }: { searchParams: Prom
                 days={days}
                 currency={roadmap.currency}
                 editor={editor}
+                ai={ai}
                 first={roadmap.rows.findIndex((r) => r.opportunity.key === row.opportunity.key) === i}
               />
             ))}
@@ -73,8 +76,8 @@ const Fact = ({ label, children }: { label: string; children: React.ReactNode })
   </div>
 );
 
-function Item({ row, rank, days, currency, editor, first }: {
-  row: RoadmapRow; rank: number; days: number; currency: string | null; editor: boolean; first: boolean;
+function Item({ row, rank, days, currency, editor, ai, first }: {
+  row: RoadmapRow; rank: number; days: number; currency: string | null; editor: boolean; ai: boolean; first: boolean;
 }) {
   const { opportunity: o, idea, timing } = row;
   const source = (s: { view: typeof o.source.view; key: string; name: string | null }) => (
@@ -146,7 +149,7 @@ function Item({ row, rank, days, currency, editor, first }: {
         {editor && (
           <div className="flex flex-wrap items-center gap-4">
             {idea && <IdeaActions id={idea.id} days={days} directFix={idea.directFix} />}
-            {first && <WriteIdeas opportunity={o.key} days={days} again={!!idea} />}
+            {first && ai && <WriteIdeas opportunity={o.key} days={days} again={!!idea} />}
           </div>
         )}
       </div>

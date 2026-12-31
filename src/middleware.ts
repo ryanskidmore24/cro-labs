@@ -46,6 +46,7 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith('/integrations') ||
     pathname.startsWith('/settings') ||
     pathname.startsWith('/onboarding') ||
+    pathname.startsWith('/confirm-email') ||
     pathname.startsWith('/api/');
 
   if (!isProtected) return NextResponse.next();

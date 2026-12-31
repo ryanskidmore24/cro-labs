@@ -72,6 +72,7 @@ export default function PricingPage() {
             {[
               { q: "Can I switch plans later?", a: "Yes. You can upgrade or downgrade at any time. Upgrades take effect immediately; downgrades at the end of your billing period." },
               { q: "What happens to my data if I downgrade?", a: "Your data is always safe. You keep all your tests and results. You just can't launch another test while you are at your plan's limit." },
+              { q: "What happens if I reach my visitor limit?", a: "We email you at 80% and at the limit. After that, new visitors see your normal store, are left out of tests and are not recorded until the 1st of the next month or until you upgrade. Visitors already counted that month carry on as before. Nothing is charged automatically." },
               { q: "Can I try it first?", a: "Yes. The Free plan has no time limit and doesn't need a card." },
               { q: "What does the snippet store about visitors?", a: "A random visitor ID in a first-party cookie, and which test version that visitor saw. It sends this to Conversion Path only. Check whether your store needs cookie consent for it." },
               { q: "Does it work on Shopify?", a: "Yes. Paste the snippet into your theme.liquid file and it runs on every page of your storefront. A second piece of code, pasted into Shopify's Customer events settings, records checkouts and sales. There is no app to install. Tests don't run on Shopify's checkout pages." },

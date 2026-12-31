@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { countedVisitors, isFull, visitorUsage } from '@/lib/billing/visitors';
 import { prisma } from '@/lib/prisma';
 import { isOutsideUS } from '@/lib/net/region';
 import { rateLimiter } from '@/lib/net/rate-limit';
@@ -114,15 +115,22 @@ async function keepGenuineEvents(key: string, events: EventInput[]): Promise<Eve
       status: 'RUNNING',
       organization: { publicKey: key },
     },
-    select: { id: true, trafficPercent: true, variants: { select: { id: true, trafficWeight: true } } },
+    select: { id: true, trafficPercent: true, organization: { select: { id: true, plan: true } }, variants: { select: { id: true, trafficWeight: true } } },
   });
   const byId = new Map(
     tests.map((t) => [t.id, { ...t, variants: t.variants.map((v) => ({ id: v.id, weight: v.trafficWeight })) }]),
   );
-  return events.filter((event) => {
+  const genuine = events.filter((event) => {
     const test = byId.get(event.testId);
     return !!test && assignVariant(event.visitorId, test)?.id === event.variantId;
   });
+  if (genuine.length === 0) return genuine;
+
+  // Over the plan's limit, only visitors whose visits are recorded too. Others would lower every conversion rate.
+  const { id, plan } = tests[0].organization;
+  if (!isFull(await visitorUsage(id, plan))) return genuine;
+  const counted = await countedVisitors(id, [...new Set(genuine.map((e) => e.visitorId))]);
+  return genuine.filter((e) => counted.has(e.visitorId));
 }
 
 function deduplicateEvents(events: EventInput[]): EventInput[] {

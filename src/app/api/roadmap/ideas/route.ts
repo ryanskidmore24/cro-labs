@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SourceError } from '@/lib/ads/types';
 import { canEdit, getMemberFromRequest, unauthorized, viewOnly } from '@/lib/auth/member';
+import { aiNotIncluded } from '@/lib/billing/ai';
 import { rateLimiter } from '@/lib/net/rate-limit';
 import { prisma } from '@/lib/prisma';
 import { writeIdeas } from '@/lib/roadmap/ideas';
@@ -18,6 +19,8 @@ export async function POST(req: NextRequest) {
   const member = await getMemberFromRequest(req);
   if (!member) return unauthorized();
   if (!canEdit(member)) return viewOnly();
+  const refused = await aiNotIncluded(member.orgId);
+  if (refused) return refused;
   const parsed = Write.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Choose something from the roadmap.' }, { status: 400 });
   if (!withinLimit(member.orgId)) return NextResponse.json({ error: 'That is a lot of ideas at once. Please wait a few minutes.' }, { status: 429 });

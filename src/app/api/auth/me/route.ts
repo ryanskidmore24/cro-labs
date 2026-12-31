@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMemberFromRequest } from '@/lib/auth/member';
+import { visitorUsage } from '@/lib/billing/visitors';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(req: NextRequest) {
@@ -23,5 +24,5 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
-  return NextResponse.json({ user, org, orgRole: session.orgRole });
+  return NextResponse.json({ user, org, orgRole: session.orgRole, visitors: await visitorUsage(org.id, org.plan) });
 }

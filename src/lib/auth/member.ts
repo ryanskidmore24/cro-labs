@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { redirect } from 'next/navigation';
 import type { OrgRole } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getSession, getSessionFromRequest, type SessionPayload } from './session';
@@ -14,25 +15,31 @@ export interface MemberSession {
  * The session cookie lasts 30 days and only says who someone was when they
  * signed in. Check the membership table every time, so that removing someone
  * from a team or changing their role takes effect immediately.
+ *
+ * Someone who has not confirmed their email address is not a member yet.
  */
-async function verifyMembership(session: SessionPayload | null): Promise<MemberSession | null> {
+async function verifyMembership(session: SessionPayload | null): Promise<MemberSession | 'unconfirmed' | null> {
   if (!session?.userId || !session.orgId) return null;
   const membership = await prisma.organizationMember.findUnique({
     where: { organizationId_userId: { organizationId: session.orgId, userId: session.userId } },
-    select: { role: true },
+    select: { role: true, user: { select: { emailVerified: true } } },
   });
   if (!membership) return null;
+  if (!membership.user.emailVerified) return 'unconfirmed';
   return { userId: session.userId, orgId: session.orgId, email: session.email, orgRole: membership.role };
 }
 
 /** For API routes. */
 export async function getMemberFromRequest(req: NextRequest): Promise<MemberSession | null> {
-  return verifyMembership(await getSessionFromRequest(req));
+  const member = await verifyMembership(await getSessionFromRequest(req));
+  return member === 'unconfirmed' ? null : member;
 }
 
-/** For server-rendered pages. */
+/** For server-rendered pages. Sends people who have not confirmed their email address to the page that asks for it. */
 export async function getMember(): Promise<MemberSession | null> {
-  return verifyMembership(await getSession());
+  const member = await verifyMembership(await getSession());
+  if (member === 'unconfirmed') redirect('/confirm-email');
+  return member;
 }
 
 /** Viewers can look but not change tests, variants or integrations. */

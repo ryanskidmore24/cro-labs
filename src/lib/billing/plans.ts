@@ -13,8 +13,10 @@ export interface Plan {
   description: string;
   activeTests: number | null;
   seats: number | null;
-  /** Shown on the pricing page. Not enforced yet. */
+  /** Different visitors recorded in one calendar month (src/lib/billing/visitors.ts). */
   monthlyVisitors: number | null;
+  /** Everything that calls an AI model, because each call costs money. */
+  ai: boolean;
   features: string[];
 }
 
@@ -26,6 +28,7 @@ export const PLANS: Record<OrgPlan, Plan> = {
     activeTests: 1,
     seats: 1,
     monthlyVisitors: 5_000,
+    ai: false,
     features: ['1 active test', '1 team seat', 'Visual test builder', 'Bayesian results'],
   },
   PRO: {
@@ -35,7 +38,8 @@ export const PLANS: Record<OrgPlan, Plan> = {
     activeTests: 10,
     seats: 3,
     monthlyVisitors: 100_000,
-    features: ['10 active tests', '3 team seats', 'AI test ideas', 'GA4, Search Console and Clarity connections'],
+    ai: true,
+    features: ['10 active tests', '3 team seats', 'AI test ideas and analysis', 'GA4, Search Console and Clarity connections'],
   },
   TEAM: {
     name: 'Team',
@@ -44,6 +48,7 @@ export const PLANS: Record<OrgPlan, Plan> = {
     activeTests: null,
     seats: 10,
     monthlyVisitors: 500_000,
+    ai: true,
     features: ['Everything in Pro', 'Unlimited active tests', '10 team seats'],
   },
   ENTERPRISE: {
@@ -53,6 +58,7 @@ export const PLANS: Record<OrgPlan, Plan> = {
     activeTests: null,
     seats: null,
     monthlyVisitors: null,
+    ai: true,
     features: ['Everything in Team', 'Unlimited team seats'],
   },
 };

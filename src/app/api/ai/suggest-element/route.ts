@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CLAUDE_MODEL } from "@/lib/ai/models";
 import { canEdit, getMemberFromRequest, viewOnly } from "@/lib/auth/member";
+import { aiNotIncluded } from "@/lib/billing/ai";
 
 export async function POST(req: NextRequest) {
   const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!canEdit(session)) return viewOnly();
+  const refused = await aiNotIncluded(session.orgId);
+  if (refused) return refused;
 
   try {
     const { tagName, textContent, styles, attributes } = await req.json();

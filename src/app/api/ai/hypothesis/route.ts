@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canEdit, getMemberFromRequest, viewOnly } from "@/lib/auth/member";
+import { aiNotIncluded } from "@/lib/billing/ai";
 import { generateHypotheses } from "@/lib/ai/claude-client";
 
 export async function POST(req: NextRequest) {
   const session = await getMemberFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!canEdit(session)) return viewOnly();
+  const refused = await aiNotIncluded(session.orgId);
+  if (refused) return refused;
 
   try {
     const { signalId } = await req.json();

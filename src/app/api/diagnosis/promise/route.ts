@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { SourceError } from '@/lib/ads/types';
 import { canEdit, getMemberFromRequest, unauthorized, viewOnly } from '@/lib/auth/member';
+import { aiNotIncluded } from '@/lib/billing/ai';
 import { comparePromise } from '@/lib/diagnosis/promise';
 
 export const maxDuration = 120;
@@ -17,6 +18,8 @@ export async function POST(req: NextRequest) {
   const member = await getMemberFromRequest(req);
   if (!member) return unauthorized();
   if (!canEdit(member)) return viewOnly();
+  const refused = await aiNotIncluded(member.orgId);
+  if (refused) return refused;
   const parsed = Schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Choose an ad and a page.' }, { status: 400 });
 

@@ -7,6 +7,8 @@ import PeriodNav from "@/components/diagnosis/PeriodNav";
 import ReasonLabel from "@/components/diagnosis/ReasonLabel";
 import { against, count, daysOf, detailHref, leftAt, money, percent, rowDetail, rowName, stepLabel, unclearText, visitsHref } from "@/components/diagnosis/text";
 import { canEdit, getMember } from "@/lib/auth/member";
+import { hasAi } from "@/lib/billing/ai";
+import AiUpgrade from "@/components/shared/AiUpgrade";
 import { adsIn, findRow, isView, loadDiagnosis, mainPaths, measuredReasons, otherReasons, splitsFor, VIEWS, type Reason } from "@/lib/diagnosis/diagnose";
 import type { PromiseComparison } from "@/lib/diagnosis/promise";
 import { sourceStatus } from "@/lib/diagnosis/refresh";
@@ -33,6 +35,7 @@ export default async function DetailPage({ searchParams }: { searchParams: Promi
   const paths = mainPaths(cells);
   const ad = view === "ads" ? data.ads.get(key) : undefined;
   const editor = canEdit(member);
+  const ai = await hasAi(member.orgId);
 
   const [external, queries, sources] = await Promise.all([
     otherReasons(data, paths, adsIn(cells)),
@@ -113,7 +116,9 @@ export default async function DetailPage({ searchParams }: { searchParams: Promi
             {guess ? <Guess detail={guess.detail as unknown as PromiseComparison & { headline: string }} text={guess.text} /> : (
               <p className="mb-3 text-sm text-gray-600">Not compared yet. An AI model reads the ad&apos;s words and the page&apos;s opening text. It does not see pictures.</p>
             )}
-            {editor && paths[0] && <CompareButton platform={ad.platform} adId={ad.id} path={paths[0]} again={!!guess} />}
+            {editor && paths[0] && (ai
+              ? <CompareButton platform={ad.platform} adId={ad.id} path={paths[0]} again={!!guess} />
+              : <AiUpgrade>On Pro and Team, AI checks whether the page keeps what the ad promises.</AiUpgrade>)}
           </div>
         </section>
       )}

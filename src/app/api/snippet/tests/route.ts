@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isOutsideUS } from '@/lib/net/region';
+import { isFull, visitorUsage } from '@/lib/billing/visitors';
 import { prisma } from '@/lib/prisma';
 
 /** Kept separately per country, so that one visitor's answer never reaches someone in another country. */
@@ -17,6 +18,7 @@ const CACHE = { 'Cache-Control': 'public, max-age=60, s-maxage=60', Vary: 'X-Ver
  *   device — "mobile" | "desktop" | "tablet"
  *
  * Visitors outside the US get `outside: true`, and the snippet then does nothing.
+ * With `full: true` the plan's visitor limit is reached, and it does nothing for new visitors.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -38,7 +40,7 @@ export async function GET(request: NextRequest) {
   try {
     const org = await prisma.organization.findUnique({
       where: { publicKey: key },
-      select: { id: true },
+      select: { id: true, plan: true },
     });
 
     if (!org) {
@@ -49,7 +51,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const tests = await prisma.test.findMany({
+    const [usage, tests] = await Promise.all([visitorUsage(org.id, org.plan), prisma.test.findMany({
       where: { organizationId: org.id, status: 'RUNNING' },
       include: {
         variants: {
@@ -64,7 +66,7 @@ export async function GET(request: NextRequest) {
           },
         },
       },
-    });
+    })]);
 
     const matchingTests = tests.filter((test) => {
       if (test.targetUrl && !matchUrl(url, test.targetUrl)) return false;
@@ -87,7 +89,7 @@ export async function GET(request: NextRequest) {
       })),
     }));
 
-    return NextResponse.json({ tests: response }, {
+    return NextResponse.json({ tests: response, full: isFull(usage) }, {
       status: 200,
       headers: {
         ...corsHeaders(),
