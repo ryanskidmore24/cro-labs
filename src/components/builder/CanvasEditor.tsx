@@ -6,8 +6,9 @@ import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { v4 as uuid } from 'uuid';
 import { GripVertical, Trash2 } from 'lucide-react';
-import type { BuilderChange, ComponentTemplate, DevicePreview, ElementSelection, SectionBlock } from './types';
+import type { BuilderChange, ComponentTemplate, PropValues, DevicePreview, ElementSelection, SectionBlock } from './types';
 import ComponentLibrary from './ComponentLibrary';
+import { placeFor, renderComponent } from './templates';
 import ElementEditor from './ElementEditor';
 import PageFrame from './PageFrame';
 import { listSections } from './sections';
@@ -53,14 +54,13 @@ export default function CanvasEditor({ targetUrl, device, testDevice, changes, o
 
   function handleInsertComponent(
     template: ComponentTemplate,
-    resolvedProps: Record<string, string | number | boolean>,
+    resolvedProps: PropValues,
   ) {
     onAddChange({
       id: uuid(),
-      selector: 'body',
+      ...placeFor(template),
       action: 'insert',
-      html: `<div data-cro-component="${template.name}">${template.buildHTML(resolvedProps)}</div>`,
-      position: 'append',
+      html: `<div data-cro-component="${template.name}">${renderComponent(template, resolvedProps)}</div>`,
     });
     setTab('sections');
   }
