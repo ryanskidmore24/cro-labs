@@ -10,7 +10,7 @@ export const LEGAL_STATE = process.env.NEXT_PUBLIC_LEGAL_STATE?.trim() || null; 
 export const LEGAL_ADDRESS = process.env.NEXT_PUBLIC_LEGAL_ADDRESS?.trim() || null; // postal address for legal notices
 
 /** Shown as the effective date. Change it whenever the text changes. */
-export const LEGAL_DATE = 'December 30, 2026';
+export const LEGAL_DATE = 'December 31, 2026';
 
 export const legalComplete = !!(LEGAL_NAME && LEGAL_STATE && LEGAL_ADDRESS && CONTACT_EMAIL);
 

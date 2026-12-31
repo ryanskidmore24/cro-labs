@@ -97,9 +97,12 @@ describe('recording visits', () => {
     expect(await prisma.session.findFirst({ where: { id: 'session-0002' } })).toMatchObject({ newVisitor: false });
   });
 
-  it('refuses details that are not on the list, and amounts of money', async () => {
+  it('refuses details that are not on the list, and impossible amounts', async () => {
     for (const event of [
       { key: 'a', type: 'PURCHASE', data: { orderId: 'x' }, age: 0 },
+      { key: 'a', type: 'PURCHASE', data: { orderId: '1', total: -5, currency: 'USD' }, age: 0 },
+      { key: 'a', type: 'PURCHASE', data: { orderId: '1', total: 5_000_000, currency: 'USD' }, age: 0 },
+      { key: 'a', type: 'PURCHASE', data: { orderId: '1', total: 5, currency: '<b>' }, age: 0 },
       { key: 'a', type: 'SCROLL', data: { depth: 'jo@x.com' }, age: 0 },
       { key: 'a', type: 'REFUND', age: 0 },
     ]) expect((await send(visit({ events: [event] }))).status).toBe(400);
@@ -204,6 +207,50 @@ describe('orders from Shopify', () => {
     expect(await prisma.integration.count()).toBe(1);
     await fromShopify({}, { topic: 'app/uninstalled', triggeredAt: new Date(Date.now() + 1000) });
     expect(await prisma.integration.count()).toBe(0);
+  });
+});
+
+describe('sales from the checkout pixel, without Shopify', () => {
+  const sale = (orderId: string, total: number, change: Parameters<typeof visit>[0] = {}) =>
+    send(visit({ ...change, events: [{ key: 'purchase', type: 'PURCHASE', data: { orderId, total, currency: 'USD', test: true }, age: 0 }] }));
+
+  it('saves a sale once, with its ad and session, for the right account', async () => {
+    await send(visit());
+    await sale('501', 49.99);
+    await sale('501', 9999, { sessionId: 'session-0002' }); // a repeat can't change the amount
+    const [order, ...others] = await recentOrders(alice.orgId, YESTERDAY);
+    expect(others).toEqual([]);
+    expect(order).toMatchObject({ shopifyId: '501', total: 49.99, currency: 'USD', test: true, adId: '1203', session: { id: 'session-0001' } });
+    expect(await trafficTotals(alice.orgId, YESTERDAY)).toMatchObject({ orders: 1, matched: 1, revenue: 49.99 });
+    expect(await prisma.order.count({ where: { organizationId: mallory.orgId } })).toBe(0);
+    expect((await prisma.trackedEvent.findFirstOrThrow({ where: { type: 'PURCHASE' } })).data).toEqual({ orderId: '501' });
+  });
+
+  it('needs an amount, and stops counting after ten orders in one visit', async () => {
+    await send(visit({ events: [{ key: 'purchase', type: 'PURCHASE', data: { orderId: '500' }, age: 0 }] }));
+    expect(await prisma.order.count()).toBe(0);
+    for (let i = 0; i < 12; i++) await sale(String(600 + i), 10);
+    expect(await prisma.order.count()).toBe(10);
+  });
+
+  it('leaves amounts to Shopify while it is connected, and gives way to it later', async () => {
+    await sale('820982911946154508', 5);
+    await connect(alice);
+    await sale('777', 5);
+    expect(await prisma.order.count()).toBe(1);
+    await fromShopify(orderPayload({ note_attributes: [] }));
+    expect(await recentOrders(alice.orgId, YESTERDAY)).toMatchObject([{ name: '#1001', shop: SHOP, total: 699.95, sessionId: 'session-0001' }]);
+  });
+
+  it('makes test results compare purchases', async () => {
+    const test = await createTest(alice, { status: 'RUNNING', startedAt: YESTERDAY });
+    const variantId = test.variants[1].id;
+    await prisma.testEvent.create({ data: { testId: test.id, variantId, visitorId: 'visitor-0001', sessionId: 's', eventType: 'IMPRESSION', createdAt: new Date(Date.now() - 3600_000) } });
+    expect((await computeTestResults(test.id)).conversionMetric).toBe('add_to_cart');
+    await sale('501', 50);
+    const results = await computeTestResults(test.id);
+    expect(results.conversionMetric).toBe('purchase');
+    expect(results.variants[1]).toMatchObject({ orders: 1, revenue: 50 });
   });
 });
 

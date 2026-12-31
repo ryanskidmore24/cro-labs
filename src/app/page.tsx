@@ -76,7 +76,7 @@ export default function LandingPage() {
               { icon: <Code2 size={24} className="text-green-600" />, title: "Visual A/B Testing", desc: "Build variants with a no-code editor. The snippet handles variant assignment, DOM changes, and event tracking automatically." },
               { icon: <FlaskConical size={24} className="text-orange-600" />, title: "Bayesian Statistics", desc: "Know when to call a test with Bayesian probability and credible intervals — no more waiting for arbitrary sample sizes." },
               { icon: <Users size={24} className="text-pink-600" />, title: "Team Collaboration", desc: "Invite your CRO team, assign roles, and manage your experimentation backlog together in one place." },
-              { icon: <Star size={24} className="text-yellow-600" />, title: "Multi-platform Insights", desc: "Connect GA4, Search Console, Microsoft Clarity, and Shopify for a unified view of what's hurting conversions." },
+              { icon: <Star size={24} className="text-yellow-600" />, title: "Multi-platform Insights", desc: "Connect GA4, Search Console and Microsoft Clarity for a unified view of what's hurting conversions." },
             ].map((f) => (
               <div key={f.title} className="bg-white rounded-xl border border-gray-100 p-6 shadow-sm">
                 <div className="w-10 h-10 bg-gray-50 rounded-lg flex items-center justify-center mb-4">{f.icon}</div>
@@ -94,7 +94,7 @@ export default function LandingPage() {
         <div className="grid md:grid-cols-4 gap-8">
           {[
             { step: "1", title: "Install snippet", desc: "Paste one script tag in your site's <head>. Works on Shopify, HTML, Next.js, and more." },
-            { step: "2", title: "Connect analytics", desc: "Link GA4, Clarity, Search Console, and Shopify in minutes via OAuth." },
+            { step: "2", title: "Connect analytics", desc: "Link GA4, Clarity and Search Console in minutes." },
             { step: "3", title: "Get AI insights", desc: "Conversion Path finds friction and suggests tests ranked by projected revenue impact." },
             { step: "4", title: "Ship winners", desc: "Launch tests, watch Bayesian stats update in real time, and ship the winning variant." },
           ].map((s) => (

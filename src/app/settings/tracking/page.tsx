@@ -16,42 +16,53 @@ export default async function TrackingSettingsPage() {
   const organizationId = member.orgId;
 
   const latest = { orderBy: { occurredAt: "desc" }, select: { occurredAt: true } } as const;
-  const [org, visit, checkout, order, source] = await Promise.all([
+  const [org, visit, checkout, purchase, order, source] = await Promise.all([
     prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { publicKey: true } }),
     prisma.trackedEvent.findFirst({ where: { organizationId, type: "PAGE_VIEW" }, ...latest }),
     prisma.trackedEvent.findFirst({ where: { organizationId, type: { in: ["CHECKOUT_START", "PURCHASE"] } }, ...latest }),
+    prisma.trackedEvent.findFirst({ where: { organizationId, type: "PURCHASE" }, ...latest }),
     prisma.order.findFirst({ where: { organizationId }, orderBy: { placedAt: "desc" }, select: { placedAt: true } }),
     getOrderSource(organizationId),
   ]);
 
   const problem = source?.last?.error;
+  // Copies of the pixel from before January 2027 name the order but not its amount
+  const outdated = !source && !!purchase && (!order || order.placedAt.getTime() < purchase.occurredAt.getTime() - 60_000);
+  const pixelText = outdated
+    ? "Your pixel is an older copy that doesn't report amounts. Replace its code with the code below"
+    : !checkout
+      ? "No checkouts recorded yet. Follow the steps below"
+      : `Last checkout recorded ${dateTime(checkout.occurredAt)}${!source && order ? `, last sale ${dateTime(order.placedAt)}` : ""}`;
 
   return (
     <div className="max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Tracking</h1>
-        <p className="mt-1 text-sm text-gray-500">Three things to set up once, then your ad links.</p>
+        <p className="mt-1 text-sm text-gray-500">Two things to set up once, then your ad links.</p>
       </div>
 
       <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 bg-white">
         <Status done={!!visit} title="Script on your store" text={visit ? `Last visit recorded ${dateTime(visit.occurredAt)}` : "No visits recorded yet"} href="/settings/snippet" action="Install" />
-        <Status
-          done={!!source && !problem}
-          title="Shopify orders"
-          text={problem ?? (source ? (order ? `Connected. Last order ${dateTime(order.placedAt)}` : "Connected. No orders yet") : "Not connected, so no revenue")}
-          href="/integrations"
-          action={source ? "Manage" : "Connect"}
-        />
-        <Status done={!!checkout} title="Checkout pixel" text={checkout ? `Last checkout recorded ${dateTime(checkout.occurredAt)}` : "No checkouts recorded yet. Follow the steps below"} />
+        <Status done={!!checkout && !outdated} title="Checkout pixel" text={pixelText} />
+        {source && (
+          <Status
+            done={!problem}
+            title="Shopify orders"
+            text={problem ?? (order ? `Connected. Last order ${dateTime(order.placedAt)}` : "Connected. No orders yet")}
+            href="/integrations"
+            action="Manage"
+          />
+        )}
       </ul>
 
       <section className="rounded-lg border border-gray-200 bg-white p-5">
         <h2 className="font-semibold text-gray-900">Checkout pixel</h2>
-        <p className="mt-1 text-sm text-gray-600">Records when a checkout starts, and links &ldquo;Buy it now&rdquo; orders to their ad.</p>
+        <p className="mt-1 text-sm text-gray-600">Records checkouts and sales, and which visit, ad and test version they belong to. Without it there is no revenue.</p>
         <ol className="my-4 list-decimal space-y-1 pl-5 text-sm text-gray-700">
           <li>In Shopify, open Settings → Customer events and choose Add custom pixel. Name it &ldquo;Conversion Path&rdquo;.</li>
           <li>Under Customer privacy, set Permission to Required and select Analytics.</li>
           <li>Replace the sample code with the code below, choose Save, then Connect.</li>
+          <li>Place a test order on your store and check that it appears under Traffic.</li>
         </ol>
         <CopyBlock text={checkoutPixel(org.publicKey, SITE_URL)} label="pixel code" />
       </section>
@@ -77,7 +88,7 @@ export default async function TrackingSettingsPage() {
         <p>
           On Shopify, nothing is stored or sent until your store&apos;s privacy settings and cookie banner allow analytics, and
           click IDs are kept only if the visitor also allows marketing. Visitors who decline see the original page, not your tests.
-          What people type is never recorded, and orders arrive without names, emails or addresses.
+          What people type is never recorded, and sales arrive without names, emails or addresses.
         </p>
       </section>
     </div>

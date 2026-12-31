@@ -6,7 +6,7 @@ import { count, detailHref, leftAt, money, percent, rowName } from "@/components
 import { AskBox, EffortPicker, IdeaActions, WriteIdeas } from "@/components/roadmap/actions";
 import { canEdit, getMember } from "@/lib/auth/member";
 import { MIN_SESSIONS } from "@/lib/diagnosis/compare";
-import { getOrderSource } from "@/lib/tracking/reconcile";
+import { hasOrders } from "@/lib/tracking/orders";
 import { MAX_WEEKS } from "@/lib/roadmap/estimate";
 import { loadRoadmap, type PastTest, type Roadmap, type RoadmapRow } from "@/lib/roadmap/roadmap";
 
@@ -21,7 +21,7 @@ export default async function RoadmapPage({ searchParams }: { searchParams: Prom
   if (!member) redirect("/login");
   const asked = Number((await searchParams).days);
   const days = PERIODS.includes(asked) ? asked : 30;
-  const [roadmap, orders] = await Promise.all([loadRoadmap(member.orgId, days), getOrderSource(member.orgId)]);
+  const [roadmap, orders] = await Promise.all([loadRoadmap(member.orgId, days), hasOrders(member.orgId)]);
   const editor = canEdit(member);
 
   return (
@@ -36,7 +36,7 @@ export default async function RoadmapPage({ searchParams }: { searchParams: Prom
 
       {!orders && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <Link href="/integrations" className="font-medium underline">Connect Shopify</Link> first. Without orders there is no lost revenue to rank by.
+          <Link href="/settings/tracking" className="font-medium underline">Set up the checkout pixel</Link> first. Without orders there is no lost revenue to rank by.
         </p>
       )}
       <AskBox />

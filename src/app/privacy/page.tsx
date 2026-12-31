@@ -68,7 +68,7 @@ export default function PrivacyPage() {
                 <strong>We don’t collect</strong> what shoppers type into forms, and we don’t save their names, email addresses, postal addresses, phone numbers or card details with visits or orders. We don’t store their IP addresses in our database, though our hosting company’s logs can hold them briefly.
               </p>
               <p>
-                <strong>Outside the United States,</strong> we don’t record visits, show tests or set cookies. To know where a shopper is, our hosting company looks up the country of the IP address when the page asks for tests, and we don’t store the answer. The lookup can be wrong, for example with a VPN. Stores do send us all of their orders, also from abroad, but with the order details listed above only and without a visitor ID.
+                <strong>Outside the United States,</strong> we don’t record visits, show tests or set cookies. To know where a shopper is, our hosting company looks up the country of the IP address when the page asks for tests, and we don’t store the answer. The lookup can be wrong, for example with a VPN. A store that connects its Shopify account does send us all of its orders, also from abroad, but with the order details listed above only and without a visitor ID.
               </p>
               <p>
                 On Shopify stores, the script records nothing until Shopify’s privacy settings for that store say analytics is allowed. Whether that means asking first depends on the store’s settings and the shopper’s location. On other sites there are no such settings to read, so the store must load the script only when it is allowed to.

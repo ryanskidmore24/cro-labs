@@ -35,7 +35,7 @@ export const PLANS: Record<OrgPlan, Plan> = {
     activeTests: 10,
     seats: 3,
     monthlyVisitors: 100_000,
-    features: ['10 active tests', '3 team seats', 'AI test ideas', 'GA4, Search Console and Shopify connections'],
+    features: ['10 active tests', '3 team seats', 'AI test ideas', 'GA4, Search Console and Clarity connections'],
   },
   TEAM: {
     name: 'Team',

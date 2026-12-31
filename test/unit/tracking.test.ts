@@ -91,16 +91,16 @@ describe('checkout pixel', () => {
       fetchMock,
     );
     handlers.checkout_started({ data: { checkout: { token: 'tok' } } });
-    handlers.checkout_completed({ data: { checkout: { email: 'jo@x.com', order: { id: 'gid://shopify/Order/123' }, totalPrice: { amount: 5 } } } });
+    handlers.checkout_completed({ data: { checkout: { email: 'jo@x.com', order: { id: 'gid://shopify/Order/123' }, totalPrice: { amount: 5.5, currencyCode: 'USD' }, transactions: [{ gateway: 'bogus', amount: 5.5 }], billingAddress: { city: 'Provo' } } } });
     await new Promise((r) => setTimeout(r, 0));
     return fetchMock.mock.calls.map(([url, init]) => ({ url, body: init.body as string }));
   }
 
-  it('reports the order for the session, without amounts or customer details', async () => {
+  it('reports the order for the session, with its amount but no customer details', async () => {
     const [started, bought] = await buy(true, saved);
     expect(started.url).toBe('https://app.example/api/collect');
-    expect(JSON.parse(bought.body)).toMatchObject({ key: 'pk_1', visitorId: 'visitor-1', session: { id: 'session-1' }, events: [{ type: 'PURCHASE', data: { orderId: '123' } }] });
-    expect(bought.body).not.toMatch(/jo@x|amount/);
+    expect(JSON.parse(bought.body)).toMatchObject({ key: 'pk_1', visitorId: 'visitor-1', session: { id: 'session-1' }, events: [{ type: 'PURCHASE', data: { orderId: '123', total: 5.5, currency: 'USD', test: true } }] });
+    expect(bought.body).not.toMatch(/jo@x|Provo/);
   });
 
   it('sends nothing without consent or without a session', async () => {
