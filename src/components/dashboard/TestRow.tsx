@@ -8,6 +8,8 @@ import { useState } from "react";
 import type { TestStatus } from "@prisma/client";
 import { STATUS_BADGE } from "@/components/tests/status";
 import { useTestAction } from "@/components/tests/useTestAction";
+import type { Reading } from "@/lib/stats/reading";
+import { percent, type ResultRules } from "@/lib/stats/rules";
 import { allowedActions } from "@/lib/experiments/lifecycle";
 
 interface TestRowProps {
@@ -15,8 +17,8 @@ interface TestRowProps {
   name: string;
   status: TestStatus;
   primaryKpi: string;
-  probability?: number;
-  revenueLift?: number;
+  /** Null until the test has enough data. */
+  reading: (Reading & { method: ResultRules["method"] }) | null;
   /** Whole days since launch, up to the end of the test. */
   days: number | null;
   targetUrl?: string;
@@ -27,8 +29,7 @@ export default function TestRow({
   name,
   status,
   primaryKpi,
-  probability,
-  revenueLift,
+  reading,
   days,
   targetUrl,
 }: TestRowProps) {
@@ -50,17 +51,19 @@ export default function TestRow({
       </td>
       <td className="py-3 px-4 text-sm text-gray-600">{primaryKpi.replace("_", " ")}</td>
       <td className="py-3 px-4">
-        {probability != null ? (
-          <BayesianGauge probability={probability} size={48} />
+        {reading?.method === "bayesian" ? (
+          <BayesianGauge probability={reading.certainty} size={48} />
+        ) : reading ? (
+          <span className="text-sm text-gray-900">{percent(reading.certainty)}<span className="block text-xs text-gray-500">confidence</span></span>
         ) : (
           <span className="text-xs text-gray-400">—</span>
         )}
       </td>
       <td className="py-3 px-4">
-        {revenueLift != null ? (
-          <span className={revenueLift >= 0 ? "text-green-600 font-medium text-sm" : "text-red-500 font-medium text-sm"}>
-            {revenueLift >= 0 ? "+" : ""}
-            {revenueLift.toFixed(1)}%
+        {reading ? (
+          <span className={reading.lift >= 0 ? "text-green-600 font-medium text-sm" : "text-red-500 font-medium text-sm"}>
+            {reading.lift >= 0 ? "+" : ""}
+            {(reading.lift * 100).toFixed(1)}%
           </span>
         ) : (
           <span className="text-xs text-gray-400">—</span>

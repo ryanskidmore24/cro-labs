@@ -2,17 +2,25 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import type { ResultRules } from "@/lib/stats/rules";
+import { MIN_FOR_FREQUENTIST, type ResultRules } from "@/lib/stats/rules";
 
-const FIELDS: Array<{ key: keyof ResultRules; label: string; help: string; min: number; max: number; step: number }> = [
+type NumberKey = Exclude<keyof ResultRules, "method">;
+
+const FIELDS: Array<{ key: NumberKey; label: string; help: string; min: number; max: number; step: number }> = [
   { key: "minVisitors", label: "Visitors per version", help: "Unique visitors every version needs", min: 1, max: 1_000_000, step: 1 },
   { key: "minConversions", label: "Conversions per version", help: "Buyers, or adds to cart until Shopify is connected", min: 1, max: 100_000, step: 1 },
   { key: "minDays", label: "Days running", help: "7 covers every day of the week once", min: 1, max: 90, step: 1 },
-  { key: "confidence", label: "Confidence for a winner (%)", help: "Chance of beating the original", min: 80, max: 99.9, step: 0.1 },
+  { key: "confidence", label: "Confidence for a winner (%)", help: "", min: 80, max: 99.9, step: 0.1 },
+  { key: "power", label: "Power (%)", help: "How often a real difference should be found", min: 50, max: 99, step: 1 },
 ];
 
+const METHODS = [
+  { value: "bayesian", label: "Bayesian", help: "Shows the chance that a version beats the original." },
+  { value: "frequentist", label: "Frequentist", help: "Shows how unlikely the difference is to be luck, with a t-test. Set the length of the test in advance." },
+] as const;
+
 export const describeRules = (r: ResultRules) =>
-  `${r.minVisitors.toLocaleString("en-US")} visitors and ${r.minConversions.toLocaleString("en-US")} conversions per version, ${r.minDays} ${r.minDays === 1 ? "day" : "days"}, ${r.confidence}% confidence`;
+  `${r.method === "bayesian" ? "Bayesian" : "Frequentist"}, ${r.minVisitors.toLocaleString("en-US")} visitors and ${r.minConversions.toLocaleString("en-US")} conversions per version, ${r.minDays} ${r.minDays === 1 ? "day" : "days"}, ${r.confidence}% confidence${r.method === "frequentist" ? `, ${r.power}% power` : ""}`;
 
 interface Props {
   /** The test these rules are for. Without it, they are the workspace's. */
@@ -27,7 +35,9 @@ interface Props {
 export default function RulesForm({ testId, rules, own = true, workspace, canEdit }: Props) {
   const router = useRouter();
   const [custom, setCustom] = useState(own);
-  const [values, setValues] = useState(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(rules[f.key])])) as Record<keyof ResultRules, string>);
+  const [values, setValues] = useState(() => Object.fromEntries(FIELDS.map((f) => [f.key, String(rules[f.key])])) as Record<NumberKey, string>);
+  const [method, setMethod] = useState(rules.method);
+  const frequentist = method === "frequentist";
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState("");
 
@@ -35,7 +45,7 @@ export default function RulesForm({ testId, rules, own = true, workspace, canEdi
     e.preventDefault();
     setStatus("saving");
     setError("");
-    const next = custom ? Object.fromEntries(FIELDS.map((f) => [f.key, Number(values[f.key])])) : null;
+    const next = custom ? { method, ...Object.fromEntries(FIELDS.map((f) => [f.key, Number(values[f.key])])) } : null;
     const res = await fetch(testId ? `/api/tests/${testId}/rules` : "/api/org", {
       method: testId ? "PUT" : "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -54,7 +64,7 @@ export default function RulesForm({ testId, rules, own = true, workspace, canEdi
     <form onSubmit={save} onChange={() => setStatus("idle")} className="rounded-lg border border-gray-200 bg-white p-6">
       <h2 className="text-sm font-medium text-gray-900">When results count</h2>
       <p className="mt-1 text-sm text-gray-600">
-        Lift and probability stay hidden until a test reaches all of the minimums.{" "}
+        Lift and certainty stay hidden until a test reaches all of the minimums.{" "}
         {testId ? "A change here applies to this test only." : "Every test follows these unless it has its own, including tests that are running or finished."}
       </p>
 
@@ -75,14 +85,30 @@ export default function RulesForm({ testId, rules, own = true, workspace, canEdi
       )}
 
       {custom && (
+        <fieldset disabled={!canEdit} className="mt-4 space-y-2 text-sm text-gray-900">
+          <legend className="mb-2 font-medium text-gray-700">Type of stats</legend>
+          {METHODS.map((m) => (
+            <label key={m.value} className="flex items-start gap-2">
+              <input type="radio" name="method" checked={method === m.value} onChange={() => setMethod(m.value)} className="mt-1" />
+              <span>
+                {m.label}
+                <span className="block text-xs text-gray-500">{m.help}</span>
+              </span>
+            </label>
+          ))}
+          <p className="text-xs text-gray-500">Choose before you launch. Picking whichever type shows a winner makes false winners more likely.</p>
+        </fieldset>
+      )}
+
+      {custom && (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {FIELDS.map((f) => (
+          {FIELDS.filter((f) => f.key !== "power" || frequentist).map((f) => (
             <label key={f.key} className="block text-sm font-medium text-gray-700">
               {f.label}
               <input
                 type="number"
                 inputMode="decimal"
-                min={f.min}
+                min={f.key === "minConversions" && frequentist ? MIN_FOR_FREQUENTIST : f.min}
                 max={f.max}
                 step={f.step}
                 required
@@ -91,7 +117,7 @@ export default function RulesForm({ testId, rules, own = true, workspace, canEdi
                 onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-normal focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
               />
-              <span className="mt-1 block text-xs font-normal text-gray-500">{f.help}</span>
+              <span className="mt-1 block text-xs font-normal text-gray-500">{f.key === "confidence" ? (frequentist ? "Two-tailed, corrected for several variants" : "Chance of beating the original") : f.help}</span>
             </label>
           ))}
         </div>
