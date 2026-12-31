@@ -467,32 +467,35 @@ model Visitor {
 
 /// One visit. How it started is written once and never changes.
 model Session {
-  organizationId String   @map("organization_id") @db.Uuid
-  id             String
-  visitorId      String   @map("visitor_id")
-  startedAt      DateTime @map("started_at")
-  lastSeenAt     DateTime @map("last_seen_at")
-  newVisitor     Boolean  @map("new_visitor")
-  device         String
-  landingPath    String   @map("landing_path")
-  referrer       String?
-  channel        String
+  organizationId  String   @map("organization_id") @db.Uuid
+  id              String
+  visitorId       String   @map("visitor_id")
+  startedAt       DateTime @map("started_at")
+  lastSeenAt      DateTime @map("last_seen_at")
+  newVisitor      Boolean  @map("new_visitor")
+  device          String
+  landingPath     String   @map("landing_path")
+  referrer        String?
+  channel         String
   /// The ad platform the visit came from: meta, google, tiktok or microsoft.
-  platform       String?
-  utmSource      String?  @map("utm_source")
-  utmMedium      String?  @map("utm_medium")
-  utmCampaign    String?  @map("utm_campaign")
-  utmContent     String?  @map("utm_content")
-  utmTerm        String?  @map("utm_term")
-  campaignId     String?  @map("campaign_id")
+  platform        String?
+  utmSource       String?  @map("utm_source")
+  utmMedium       String?  @map("utm_medium")
+  utmCampaign     String?  @map("utm_campaign")
+  utmContent      String?  @map("utm_content")
+  utmTerm         String?  @map("utm_term")
+  campaignId      String?  @map("campaign_id")
   /// Meta ad set, or Google / TikTok ad group.
-  adGroupId      String?  @map("ad_group_id")
-  adId           String?  @map("ad_id")
-  placement      String?
-  matchType      String?  @map("match_type")
-  network        String?
+  adGroupId       String?  @map("ad_group_id")
+  adId            String?  @map("ad_id")
+  placement       String?
+  matchType       String?  @map("match_type")
+  network         String?
   /// Click IDs by name, such as gclid. Only kept when the visitor allows marketing.
-  clickIds       Json?    @map("click_ids")
+  clickIds        Json?    @map("click_ids")
+  /// 1 viewed a product, 2 added to cart, 3 started checkout. The database sets this and the next one when events arrive.
+  reachedStep     Int      @default(0) @map("reached_step") @db.SmallInt
+  scrolledHalfway Boolean  @default(false) @map("scrolled_halfway")
 
   visitor Visitor        @relation(fields: [organizationId, visitorId], references: [organizationId, id], onDelete: Cascade)
   events  TrackedEvent[]
@@ -521,6 +524,7 @@ model TrackedEvent {
   @@unique([organizationId, key])
   @@index([organizationId, sessionId])
   @@index([organizationId, visitorId, type])
+  // Also tracked_events_page_views, which covers page views only. Prisma can't describe such an index: see its migration.
   @@map("tracked_events")
 }
 

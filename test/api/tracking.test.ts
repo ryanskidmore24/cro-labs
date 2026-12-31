@@ -108,6 +108,19 @@ describe('recording visits', () => {
     expect((await prisma.trackedEvent.findFirstOrThrow()).data).toEqual({ product: 'board' });
   });
 
+  it('keeps the furthest step of each visit, in whatever order events arrive', async () => {
+    const step = (as = alice) => prisma.session.findFirst({ where: { organizationId: as.orgId, id: 'session-0001' }, select: { reachedStep: true, scrolledHalfway: true } });
+    const event = (type: string, data = {}) => ({ key: `${type}${JSON.stringify(data)}`, type, data, age: 0 });
+    await send(visit({ key: mallory.publicKey }));
+    await send(visit({ events: [event('PAGE_VIEW'), event('SCROLL', { depth: 25 })] }));
+    expect(await step()).toEqual({ reachedStep: 0, scrolledHalfway: false });
+    await send(visit({ events: [event('PRODUCT_VIEW', { product: 'board' }), event('CHECKOUT_START'), event('SCROLL', { depth: 50 })] }));
+    expect(await step()).toEqual({ reachedStep: 3, scrolledHalfway: true });
+    await send(visit({ events: [event('ADD_TO_CART'), event('SCROLL', { depth: 10 })] }));
+    expect(await step()).toEqual({ reachedStep: 3, scrolledHalfway: true });
+    expect(await step(mallory)).toEqual({ reachedStep: 0, scrolledHalfway: false });
+  });
+
   it('keeps accounts and visitors apart', async () => {
     await send(visit());
     // The same IDs under another account are another visitor
