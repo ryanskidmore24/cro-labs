@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import type { Prisma } from '@prisma/client';
+import type { OrgPlan, Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { admitVisitor } from '@/lib/billing/visitors';
 import { prisma } from '@/lib/prisma';
 import { isOutsideUS } from '@/lib/net/region';
 import { rateLimiter } from '@/lib/net/rate-limit';
@@ -100,12 +101,12 @@ export async function POST(request: NextRequest) {
   if (!withinLimit(`${key}:${visitorId}`)) return reply(429, { error: 'Rate limit exceeded' });
 
   try {
-    const org = await prisma.organization.findUnique({ where: { publicKey: key }, select: { id: true } });
+    const org = await prisma.organization.findUnique({ where: { publicKey: key }, select: { id: true, plan: true } });
     if (!org) return reply(200, { received: 0 }); // same answer as success: don't reveal which keys exist
     const organizationId = org.id;
     const now = Date.now();
 
-    if (!(await touchSession(organizationId, visitorId, session, now))) return reply(200, { received: 0 });
+    if (!(await touchSession(org, visitorId, session, now))) return reply(200, { received: 0 });
 
     const { count } = await prisma.trackedEvent.createMany({
       data: events.map((event) => ({
@@ -141,9 +142,12 @@ export async function OPTIONS() {
   return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Max-Age': '86400' } });
 }
 
-/** Creates the visitor and session if they are new. Returns false if the session belongs to another visitor. */
+/**
+ * Creates the visitor and session if they are new. Returns false if the session belongs
+ * to another visitor, or if the plan has no room for another visitor this month.
+ */
 async function touchSession(
-  organizationId: string,
+  { id: organizationId, plan }: { id: string; plan: OrgPlan },
   visitorId: string,
   session: z.infer<typeof BatchSchema>['session'],
   now: number,
@@ -153,6 +157,7 @@ async function touchSession(
     data: { lastSeenAt: new Date(now) },
   });
   if (count > 0) return true;
+  if (!(await admitVisitor(organizationId, plan, visitorId, new Date(now)))) return false;
 
   const { count: added } = await prisma.visitor.createMany({ data: { organizationId, id: visitorId }, skipDuplicates: true });
   const { landing } = session;

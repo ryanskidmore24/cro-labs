@@ -61,6 +61,9 @@ const NAV_ITEMS = [
   },
 ];
 
+/** The server also warns by email from this share on (src/lib/billing/visitors.ts). */
+const WARN_AT = 0.8;
+
 interface UserInfo {
   name: string | null;
   email: string;
@@ -74,12 +77,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [menuOpen, setMenuOpen] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
   const [user, setUser] = useState<UserInfo | null>(null);
+  const [visitors, setVisitors] = useState<{ used: number; limit: number | null } | null>(null);
 
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => r.json())
       .then((d) => {
         if (d.user) setUser({ name: d.user.name, email: d.user.email });
+        if (d.visitors) setVisitors(d.visitors);
       })
       .catch(() => {});
   }, []);
@@ -255,7 +260,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto p-4 md:p-6">
+          {visitors?.limit && visitors.used >= visitors.limit * WARN_AT && (
+            <p role="status" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              {visitors.used >= visitors.limit
+                ? `You reached your plan's ${visitors.limit.toLocaleString("en-US")} visitors for this month. New visitors see your normal store, are left out of tests and are not recorded until the 1st.`
+                : `You used ${visitors.used.toLocaleString("en-US")} of your plan's ${visitors.limit.toLocaleString("en-US")} visitors this month. At the limit, new visitors are left out of tests and not recorded.`}{" "}
+              <Link href="/settings/billing" className="font-medium underline">See plans</Link>
+            </p>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

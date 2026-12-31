@@ -35,6 +35,8 @@ export async function POST(req: NextRequest) {
       );
     }
     userId = existingUser.id;
+    // The invite went to their address, so it confirms that too
+    if (!existingUser.emailVerified) await prisma.user.update({ where: { id: userId }, data: { emailVerified: true } });
   } else {
     // Create account for new user
     if (!name || !password) {

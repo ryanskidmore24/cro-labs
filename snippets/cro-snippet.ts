@@ -226,21 +226,24 @@ declare global {
   // Tests
   // -----------------------------------------------------------------------
 
-  /** The tests for this page, and whether the visitor is outside the US, where nothing may run. Null if we could not find out. */
-  async function loadTests(): Promise<{ tests: Test[]; outside: boolean | null }> {
-    const nothing = { tests: [], outside: null };
+  /**
+   * The tests for this page, and whether the visitor is outside the US, where nothing may run. Null if we could not find out.
+   * `full` means the store's plan has no room for new visitors this month.
+   */
+  async function loadTests(): Promise<{ tests: Test[]; outside: boolean | null; full: boolean }> {
+    const nothing = { tests: [], outside: null, full: false };
     const CACHE_KEY = '_cro_tests';
-    const cached = readStore<{ path: string; ts: number; tests: Test[] }>('sessionStorage', CACHE_KEY);
+    const cached = readStore<{ path: string; ts: number; tests: Test[]; full?: boolean }>('sessionStorage', CACHE_KEY);
     // Tests are matched to a page, so a cached list is only good for that page
-    if (cached && cached.path === location.pathname && Date.now() - cached.ts < 60_000) return { tests: cached.tests, outside: false };
+    if (cached && cached.path === location.pathname && Date.now() - cached.ts < 60_000) return { tests: cached.tests, outside: false, full: !!cached.full };
     try {
       const query = new URLSearchParams({ key: config!.orgKey, url: location.origin + location.pathname, device });
       const resp = await originalFetch(`${config!.apiUrl}/api/snippet/tests?${query}`);
       if (!resp.ok) return nothing;
-      const { tests = [], outside = false }: { tests?: Test[]; outside?: boolean } = await resp.json();
-      if (outside) return { tests: [], outside }; // and store nothing in their browser
-      writeStore('sessionStorage', CACHE_KEY, { tests, path: location.pathname, ts: Date.now() });
-      return { tests, outside };
+      const { tests = [], outside = false, full = false }: { tests?: Test[]; outside?: boolean; full?: boolean } = await resp.json();
+      if (outside) return { tests: [], outside, full }; // and store nothing in their browser
+      writeStore('sessionStorage', CACHE_KEY, { tests, full, path: location.pathname, ts: Date.now() });
+      return { tests, outside, full };
     } catch {
       return nothing;
     }
@@ -681,9 +684,9 @@ declare global {
     // Someone new gets a cookie only once we know they are in the US. The server
     // checks every message again, so a returning visitor needs no wait.
     if (known) start(marketing);
-    void answer.then(({ outside }) => {
+    void answer.then(({ outside, full }) => {
       if (outside) stop();
-      else if (allowed && outside === false) start(marketing);
+      else if (allowed && outside === false && (known || !full)) start(marketing);
     });
   });
 })();

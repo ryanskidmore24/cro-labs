@@ -14,6 +14,7 @@ const ICONS = {
 
 export default function BillingPage() {
   const [org, setOrg] = useState<{ plan: keyof typeof PLANS; subscriptionStatus: string | null; subscriptionPeriodEnd: string | null } | null>(null);
+  const [visitors, setVisitors] = useState<{ used: number; limit: number | null } | null>(null);
   const [orgRole, setOrgRole] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -21,6 +22,7 @@ export default function BillingPage() {
   useEffect(() => {
     fetch("/api/auth/me").then(r => r.json()).then(d => {
       if (d.org) setOrg(d.org);
+      if (d.visitors) setVisitors(d.visitors);
       if (d.orgRole) setOrgRole(d.orgRole);
     });
   }, []);
@@ -80,6 +82,13 @@ export default function BillingPage() {
         </div>
       )}
 
+      {visitors && (
+        <p className="mb-6 text-sm text-gray-700">
+          <strong className="tabular-nums">{visitors.used.toLocaleString("en-US")}</strong>
+          {visitors.limit ? ` of ${visitors.limit.toLocaleString("en-US")}` : ""} visitors recorded this month. The count starts again on the 1st.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 md:grid-flow-col md:auto-cols-fr gap-4">
         {plans.map((plan) => {
           const isCurrent = currentPlan === plan.key;
@@ -114,7 +123,7 @@ export default function BillingPage() {
               </div>
 
               <ul className="space-y-2 flex-1 mb-5">
-                {plan.features.map((f) => (
+                {[plan.monthlyVisitors ? `${plan.monthlyVisitors.toLocaleString("en-US")} visitors a month` : "Unlimited visitors", ...plan.features].map((f) => (
                   <li key={f} className="flex items-start gap-2 text-sm text-gray-600">
                     <CheckCircle2 size={14} className="text-green-500 mt-0.5 flex-shrink-0" />
                     {f}

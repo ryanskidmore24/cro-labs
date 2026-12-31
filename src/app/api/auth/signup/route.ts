@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { rateLimiter } from '@/lib/net/rate-limit';
 import { isOutsideUS } from '@/lib/net/region';
 import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth/password';
 import { createSession, setSessionCookie } from '@/lib/auth/session';
-import { generateToken, generatePublicKey, generateSlug } from '@/lib/auth/tokens';
+import { mustConfirmEmail, newConfirmation } from '@/lib/auth/confirm-email';
+import { generatePublicKey, generateSlug } from '@/lib/auth/tokens';
 import { sendVerificationEmail } from '@/lib/email';
 
 const SignupSchema = z.object({
@@ -14,9 +16,17 @@ const SignupSchema = z.object({
   orgName: z.string().min(1).max(100).optional(),
 });
 
+// Every new account sends an email to an address that nobody has checked yet
+const withinLimit = rateLimiter(10, 3_600_000);
+
 export async function POST(req: NextRequest) {
   if (isOutsideUS(req.headers)) {
     return NextResponse.json({ error: 'Conversion Path is only available to businesses in the United States for now.' }, { status: 403 });
+  }
+
+  const ip = req.headers.get('x-real-ip');
+  if (ip && !withinLimit(ip)) {
+    return NextResponse.json({ error: 'Too many new accounts from here. Please try again in an hour.' }, { status: 429 });
   }
 
   let body: unknown;
@@ -43,8 +53,8 @@ export async function POST(req: NextRequest) {
   }
 
   const passwordHash = await hashPassword(password);
-  const verificationToken = generateToken();
-  const verificationTokenExpiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24); // 24h
+  const mustConfirm = mustConfirmEmail();
+  const confirmation = mustConfirm ? newConfirmation() : null;
 
   // Determine org name/slug
   const resolvedOrgName = orgName || `${name}'s Workspace`;
@@ -65,9 +75,8 @@ export async function POST(req: NextRequest) {
         name,
         email,
         passwordHash,
-        verificationToken,
-        verificationTokenExpiresAt,
-        emailVerified: false,
+        ...confirmation,
+        emailVerified: !mustConfirm,
       },
     });
 
@@ -91,18 +100,13 @@ export async function POST(req: NextRequest) {
     return { user, org };
   });
 
-  if (process.env.NODE_ENV !== 'production') {
-    // Auto-verify in development
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { emailVerified: true, verificationToken: null, verificationTokenExpiresAt: null },
-    });
-  } else {
-    // Send verification email in production
+  if (confirmation) {
     try {
-      await sendVerificationEmail(user.email, user.name ?? '', verificationToken);
+      await sendVerificationEmail(user.email, user.name ?? '', confirmation.verificationToken);
     } catch (e) {
       console.error('Failed to send verification email:', e);
+      // So that the next page can send it again without a wait
+      await prisma.user.update({ where: { id: user.id }, data: { verificationToken: null, verificationTokenExpiresAt: null } });
     }
   }
 
@@ -117,7 +121,7 @@ export async function POST(req: NextRequest) {
     {
       user: { id: user.id, name: user.name, email: user.email },
       org: { id: org.id, name: org.name, publicKey: org.publicKey },
-      requiresVerification: process.env.NODE_ENV === 'production',
+      requiresVerification: mustConfirm,
     },
     { status: 201 },
   );

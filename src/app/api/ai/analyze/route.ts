@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { CROEngine } from "@/lib/ai";
 import { canEdit, getMemberFromRequest, unauthorized, viewOnly } from "@/lib/auth/member";
+import { aiNotIncluded } from "@/lib/billing/ai";
 
 /** POST /api/ai/analyze: analyze the signed-in account's own connected data. */
 export async function POST(req: NextRequest) {
   const member = await getMemberFromRequest(req);
   if (!member) return unauthorized();
   if (!canEdit(member)) return viewOnly();
+  const refused = await aiNotIncluded(member.orgId);
+  if (refused) return refused;
 
   const sources = await prisma.integration.count({
     where: {

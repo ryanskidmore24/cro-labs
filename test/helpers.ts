@@ -25,7 +25,7 @@ export async function createAccount(
   const org = await prisma.organization.create({
     data: { name, slug: `${name}-${randomUUID()}`, publicKey: `pk_${randomUUID()}`, plan: opts.plan ?? 'TEAM' },
   });
-  const user = await prisma.user.create({ data: { email, name } });
+  const user = await prisma.user.create({ data: { email, name, emailVerified: true } });
   await prisma.organizationMember.create({ data: { organizationId: org.id, userId: user.id, role } });
   const token = await createSession({ userId: user.id, orgId: org.id, email, orgRole: role });
   return { orgId: org.id, userId: user.id, email, publicKey: org.publicKey, cookie: `cro_session=${token}` };

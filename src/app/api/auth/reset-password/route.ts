@@ -26,7 +26,8 @@ export async function POST(req: NextRequest) {
 
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash, resetToken: null, resetTokenExpiresAt: null },
+    // The link went to their address, so it confirms that too
+    data: { passwordHash, resetToken: null, resetTokenExpiresAt: null, emailVerified: true },
   });
 
   return NextResponse.json({ ok: true });

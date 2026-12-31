@@ -27,11 +27,11 @@ export async function sendVerificationEmail(to: string, name: string, token: str
   const link = `${APP_URL}/api/auth/verify-email?token=${token}`;
   await send({
     to,
-    subject: 'Verify your Conversion Path email',
+    subject: 'Confirm your email for Conversion Path',
     html: emailLayout(`
       <h2 style="margin:0 0 16px">Welcome to Conversion Path${name ? `, ${escapeHtml(name)}` : ''}!</h2>
-      <p style="margin:0 0 24px;color:#6b7280">Click the button below to verify your email address and activate your account.</p>
-      <a href="${link}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;font-size:14px">Verify email</a>
+      <p style="margin:0 0 24px;color:#6b7280">Click the button below to confirm your email address and open your account.</p>
+      <a href="${link}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;font-size:14px">Confirm email</a>
       <p style="margin:24px 0 0;color:#9ca3af;font-size:12px">Link expires in 24 hours. If you didn't create an account, you can ignore this email.</p>
     `),
   });
@@ -62,6 +62,24 @@ export async function sendInviteEmail(to: string, inviterName: string, orgName: 
       <p style="margin:0 0 24px;color:#6b7280">Conversion Path is an AI-powered conversion rate optimization platform.</p>
       <a href="${link}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;font-size:14px">Accept invitation</a>
       <p style="margin:24px 0 0;color:#9ca3af;font-size:12px">Invitation expires in 7 days.</p>
+    `),
+  });
+}
+
+export async function sendVisitorLimitEmail(
+  to: string,
+  { orgName, planName, used, limit }: { orgName: string; planName: string; used: number; limit: number },
+) {
+  const n = (value: number) => value.toLocaleString('en-US');
+  const full = used >= limit;
+  await send({
+    to,
+    subject: full ? `${orgName} reached its visitor limit for this month` : `${orgName} is close to its visitor limit`,
+    html: emailLayout(`
+      <h2 style="margin:0 0 16px">${full ? 'Visitor limit reached' : 'Close to your visitor limit'}</h2>
+      <p style="margin:0 0 8px;color:#6b7280"><strong>${escapeHtml(orgName)}</strong> had ${n(used)} visitors this month. The ${planName} plan includes ${n(limit)}.</p>
+      <p style="margin:0 0 24px;color:#6b7280">${full ? 'New visitors now see your normal store, are left out of tests and are not recorded' : 'At the limit, new visitors will see your normal store, be left out of tests and not be recorded'} until the 1st of next month or until you upgrade. Visitors already counted this month carry on as before.</p>
+      <a href="${APP_URL}/settings/billing" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;font-size:14px">See plans</a>
     `),
   });
 }

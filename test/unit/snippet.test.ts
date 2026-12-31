@@ -14,10 +14,11 @@ interface Setup {
   addStatus?: number;
   privacyFails?: boolean;
   outside?: boolean;
+  full?: boolean;
   answerFails?: boolean;
 }
 
-function open({ url = PRODUCT, consent = { analytics: true, marketing: true }, keep, addStatus = 200, privacyFails, outside, answerFails }: Setup = {}) {
+function open({ url = PRODUCT, consent = { analytics: true, marketing: true }, keep, addStatus = 200, privacyFails, outside, full, answerFails }: Setup = {}) {
   const dom = new JSDOM(
     `<body><h1>Board</h1><form action="/cart/add"><input name="id" value="1"><input type="text" name="note"><button name="add">Add</button></form>
      <script data-key="pk_1" src="https://app.example/snippet.js"></script></body>`,
@@ -33,7 +34,7 @@ function open({ url = PRODUCT, consent = { analytics: true, marketing: true }, k
     calls.push({ url: String(input), body: String(init?.body ?? '') });
     if (/cart\/add/.test(input)) return Response.json({ variant_id: 2, quantity: 3, handle: 'board' }, { status: addStatus });
     if (answerFails && /snippet\/tests/.test(input)) throw new TypeError('Failed to fetch');
-    return Response.json({ tests: [], ...(outside ? { outside } : {}) });
+    return Response.json({ tests: [], ...(outside ? { outside } : {}), ...(full ? { full } : {}) });
   }) as unknown as typeof w.fetch;
   const clarity = vi.fn();
   w.clarity = clarity;
@@ -135,6 +136,23 @@ describe('visitors outside the US', () => {
     page.decide(false);
     expect(await page.sent()).toEqual([]);
     expect(page.w.document.cookie).toBe('');
+  });
+});
+
+describe("a store at its plan's visitor limit", () => {
+  it('stores and records nothing for someone new, on the next page either', async () => {
+    const page = open({ full: true });
+    expect(await page.sent()).toEqual([]);
+    expect(page.w.document.cookie).toBe('');
+    expect(page.w.localStorage.length).toBe(0);
+    expect(await open({ full: true, keep: page.w }).sent()).toEqual([]);
+  });
+
+  it('carries on for someone who was there before', async () => {
+    const before = open();
+    const [a] = await before.sent();
+    const [b] = await open({ full: true, keep: before.w }).sent();
+    expect(b.visitorId).toBe(a.visitorId);
   });
 });
 

@@ -1,4 +1,4 @@
-import DashboardLayout from "@/components/shared/DashboardLayout";
+import SignedInLayout from "@/components/shared/SignedInLayout";
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <DashboardLayout>{children}</DashboardLayout>;
+  return <SignedInLayout>{children}</SignedInLayout>;
 }
